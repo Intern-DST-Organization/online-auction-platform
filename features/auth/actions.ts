@@ -1,0 +1,94 @@
+'use server';
+
+import { createClient } from '@/lib/supabase/server';
+import type { ActionResult } from '@/types/common';
+import { adminLoginSchema } from './schemas';
+
+export async function loginAdminAction(
+  _prevState: ActionResult<{ redirectTo: string }> | null,
+  formData: FormData,
+): Promise<ActionResult<{ redirectTo: string }>> {
+  const rawInput = {
+    identifier: String(formData.get('identifier') ?? ''),
+    password: String(formData.get('password') ?? ''),
+    rememberMe: formData.get('rememberMe') === 'on',
+  };
+
+  const parsed = adminLoginSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    const fieldErrors: Record<string, string[]> = {};
+    for (const issue of parsed.error.issues) {
+      const key = String(issue.path[0] ?? 'form');
+      fieldErrors[key] = [...(fieldErrors[key] ?? []), issue.message];
+    }
+    return {
+      success: false,
+      error: 'Vui lòng kiểm tra lại thông tin đăng nhập.',
+      fieldErrors,
+    };
+  }
+
+  const { identifier, password } = parsed.data;
+  const supabase = await createClient();
+
+  // Hỗ trợ đăng nhập bằng Email hoặc Username (BR-AUTH-02)
+  // Hiện tại schema profiles chưa có cột username riêng; nếu nhập dạng email thì dùng trực tiếp.
+  const email = identifier.includes('@') ? identifier : '';
+  if (!email) {
+    return {
+      success: false,
+      error: 'Vui lòng nhập đúng định dạng email quản trị (hỗ trợ username sẽ kích hoạt khi đồng bộ cột username trong DB).',
+    };
+  }
+
+  const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
+    email,
+    password,
+  });
+
+  if (authError || !authData.user) {
+    return {
+      success: false,
+      error: 'Tài khoản hoặc mật khẩu không đúng.',
+    };
+  }
+
+  // Kiểm tra phân quyền admin & trạng thái khóa (BR-AUTH-07)
+  const { data: profile, error: profileError } = await supabase
+    .from('profiles')
+    .select('role, is_locked, locked_until')
+    .eq('id', authData.user.id)
+    .single<{ role: string; is_locked: boolean; locked_until: string | null }>();
+
+  if (profileError || !profile) {
+    await supabase.auth.signOut();
+    return {
+      success: false,
+      error: 'Không thể xác minh thông tin tài khoản.',
+    };
+  }
+
+  if (profile.role !== 'admin') {
+    await supabase.auth.signOut();
+    return {
+      success: false,
+      error: 'Tài khoản không có quyền truy cập trang quản trị.',
+    };
+  }
+
+  const isTemporarilyLocked =
+    profile.locked_until !== null && new Date(profile.locked_until) > new Date();
+
+  if (profile.is_locked || isTemporarilyLocked) {
+    await supabase.auth.signOut();
+    return {
+      success: false,
+      error: 'Tài khoản quản trị đang bị khóa. Vui lòng liên hệ bộ phận kỹ thuật.',
+    };
+  }
+
+  return {
+    success: true,
+    data: { redirectTo: '/admin' },
+  };
+}
