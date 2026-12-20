@@ -1,0 +1,2 @@
+echo "Đang kiểm tra TypeScript và ESLint trước khi push..."
+npm run check
