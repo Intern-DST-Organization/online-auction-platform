@@ -1,14 +1,14 @@
-import { z } from 'zod';
+import * as yup from 'yup';
 
-export const adminLoginSchema = z.object({
-  identifier: z
+export const adminLoginSchema = yup.object({
+  identifier: yup
     .string()
     .trim()
-    .min(1, 'Vui lòng nhập email hoặc tên tài khoản.'),
-  password: z
+    .required('Vui lòng nhập email hoặc tên tài khoản.'),
+  password: yup
     .string()
-    .min(1, 'Vui lòng nhập mật khẩu.'),
-  rememberMe: z.boolean().optional().default(true),
+    .required('Vui lòng nhập mật khẩu.'),
+  rememberMe: yup.boolean().default(true),
 });
 
-export type AdminLoginInput = z.infer<typeof adminLoginSchema>;
+export type AdminLoginInput = yup.InferType<typeof adminLoginSchema>;

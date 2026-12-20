@@ -1,8 +1,9 @@
 'use server';
 
+import * as yup from 'yup';
 import { createClient } from '@/lib/supabase/server';
 import type { ActionResult } from '@/types/common';
-import { adminLoginSchema } from './schemas';
+import { adminLoginSchema, type AdminLoginInput } from './schemas';
 
 export async function loginAdminAction(
   _prevState: ActionResult<{ redirectTo: string }> | null,
@@ -14,21 +15,31 @@ export async function loginAdminAction(
     rememberMe: formData.get('rememberMe') === 'on',
   };
 
-  const parsed = adminLoginSchema.safeParse(rawInput);
-  if (!parsed.success) {
-    const fieldErrors: Record<string, string[]> = {};
-    for (const issue of parsed.error.issues) {
-      const key = String(issue.path[0] ?? 'form');
-      fieldErrors[key] = [...(fieldErrors[key] ?? []), issue.message];
+  let validatedData: AdminLoginInput;
+  try {
+    validatedData = await adminLoginSchema.validate(rawInput, {
+      abortEarly: false,
+    });
+  } catch (err) {
+    if (err instanceof yup.ValidationError) {
+      const fieldErrors: Record<string, string[]> = {};
+      for (const issue of err.inner) {
+        const key = issue.path ?? 'form';
+        fieldErrors[key] = [...(fieldErrors[key] ?? []), issue.message];
+      }
+      return {
+        success: false,
+        error: 'Vui lòng kiểm tra lại thông tin đăng nhập.',
+        fieldErrors,
+      };
     }
     return {
       success: false,
-      error: 'Vui lòng kiểm tra lại thông tin đăng nhập.',
-      fieldErrors,
+      error: 'Dữ liệu đăng nhập không hợp lệ.',
     };
   }
 
-  const { identifier, password } = parsed.data;
+  const { identifier, password } = validatedData;
   const supabase = await createClient();
 
   // Hỗ trợ đăng nhập bằng Email hoặc Username (BR-AUTH-02)
