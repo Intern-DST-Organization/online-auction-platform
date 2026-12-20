@@ -8,7 +8,8 @@ Tài liệu này là nguồn quy tắc duy nhất cho toàn bộ team và mọi 
 Khi làm việc liên quan đến luồng người dùng, validation, API/RPC, Supabase schema/RLS hoặc phân quyền, BẮT BUỘC đọc theo thứ tự từ cao xuống thấp:
 1. `docs/DECISIONS.md` (quyết định đã chốt mới nhất — ưu tiên cao nhất)
 2. `docs/BUSINESS_LOGIC.md` (tra cứu đúng `Rule ID`; CẤM tự code các mục `[TBD]`)
-3. `AGENTS.md` (kiến trúc Next.js + Supabase, bảo mật, code style)
+3. `docs/DESIGN.md` (design tokens, layout, trạng thái component, luồng UI)
+4. `AGENTS.md` (kiến trúc Next.js + Supabase, bảo mật, code style)
 
 ### Quy trình cập nhật nghiệp vụ (Change Protocol)
 Khi có quyết định mới từ mentor, agent PHẢI chạy đủ 3 bước:
