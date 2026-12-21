@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useEffect, useState } from 'react';
+import { useActionState, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Button, Checkbox, Input } from 'antd';
@@ -8,6 +8,7 @@ import { toast } from 'react-toastify';
 import { loginUserAction } from '../actions';
 import { GoogleAuthButton } from './GoogleAuthButton';
 import type { ActionResult } from '@/types/common';
+import { AUTH_STATE_CHANGED_EVENT } from '@/lib/auth-events';
 
 const INITIAL_STATE: ActionResult<{ redirectTo: string }> | null = null;
 
@@ -18,11 +19,22 @@ export function UserLoginForm() {
   const [rememberMe, setRememberMe] = useState(true);
   const [clientErrors, setClientErrors] = useState<Record<string, string>>({});
   const [state, formAction, isPending] = useActionState(loginUserAction, INITIAL_STATE);
+  const handledStateRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!state) return;
 
+    const stateKey = state.success
+      ? `success:${state.data.redirectTo}`
+      : `error:${state.error}:${JSON.stringify(state.fieldErrors ?? {})}`;
+
+    // Next.js có thể giữ lại Client Component trong router cache khi quay lại /login.
+    // Không xử lý lại kết quả cũ, nếu không trang sẽ tự redirect sau khi logout.
+    if (handledStateRef.current === stateKey) return;
+    handledStateRef.current = stateKey;
+
     if (state.success) {
+      window.dispatchEvent(new Event(AUTH_STATE_CHANGED_EVENT));
       toast.success('Đăng nhập thành công.');
       router.push(state.data.redirectTo);
       router.refresh();
@@ -63,7 +75,15 @@ export function UserLoginForm() {
             </p>
           </div>
 
-          <form action={formAction} className="space-y-4" noValidate>
+          <form
+            action={formAction}
+            className="space-y-4"
+            noValidate
+            onSubmit={() => {
+              // Cho phép xử lý kết quả mới sau mỗi lần người dùng submit.
+              handledStateRef.current = null;
+            }}
+          >
             {/* Email hoặc Tên đăng nhập */}
             <div>
               <label
