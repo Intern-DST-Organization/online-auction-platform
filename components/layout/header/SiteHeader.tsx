@@ -1,22 +1,24 @@
 import { Suspense } from 'react';
 import Link from 'next/link';
+import { HeaderAuthActions } from './HeaderAuthActions';
 import { BellIcon, GavelIcon, ShoppingBagIcon } from './HeaderIcons';
 import { HeaderMobileMenu } from './HeaderMobileMenu';
 import { HeaderNav } from './HeaderNav';
 import { HeaderSearch, HeaderSearchFallback } from './HeaderSearch';
 import { HeaderTopBar } from './HeaderTopBar';
+import type { HeaderUser } from './header-auth';
 import { HEADER_BRAND, HEADER_COPY, HEADER_ROUTES } from './header-config';
 
 export interface SiteHeaderProps {
   hasUnreadNotifications?: boolean;
   pendingOrdersCount?: number;
-  userDisplayName?: string | null;
+  initialUser?: HeaderUser | null;
 }
 
 export function SiteHeader({
   hasUnreadNotifications = false,
   pendingOrdersCount = 0,
-  userDisplayName = null,
+  initialUser = null,
 }: SiteHeaderProps) {
   return (
     <header className="sticky top-0 z-40 w-full bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
@@ -27,7 +29,7 @@ export function SiteHeader({
           <div className="flex h-full min-w-0 items-center gap-6 xl:gap-8">
             <Link
               href={HEADER_BRAND.href}
-              className="flex shrink-0 items-center gap-2.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary rounded-lg"
+              className="flex shrink-0 items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
             >
               <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-white shadow-sm">
                 <GavelIcon className="h-5 w-5" />
@@ -86,25 +88,12 @@ export function SiteHeader({
               aria-hidden="true"
             />
 
-            <Link
-              href={userDisplayName ? HEADER_ROUTES.profile : HEADER_ROUTES.login}
-              className="hidden shrink-0 whitespace-nowrap rounded-lg px-2 py-1.5 text-sm font-semibold text-on-surface transition-colors hover:text-primary sm:inline-flex"
-            >
-              {userDisplayName ?? HEADER_COPY.loginLabel}
-            </Link>
-
-            <Link
-              href={HEADER_ROUTES.auctions}
-              className="hidden shrink-0 items-center gap-2 whitespace-nowrap rounded-lg bg-primary-container px-4 py-2 text-sm font-semibold text-on-primary-container transition-colors hover:bg-secondary-container sm:inline-flex"
-            >
-              <GavelIcon className="h-4 w-4" />
-              <span>{HEADER_COPY.ctaLabel}</span>
-            </Link>
+            <HeaderAuthActions initialUser={initialUser} />
 
             <HeaderMobileMenu
               hasUnreadNotifications={hasUnreadNotifications}
               pendingOrdersCount={pendingOrdersCount}
-              userDisplayName={userDisplayName}
+              initialUser={initialUser}
             />
           </div>
         </div>

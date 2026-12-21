@@ -2,29 +2,40 @@
 
 import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { toast } from 'react-toastify';
 import {
   BellIcon,
   CloseIcon,
   GavelIcon,
+  LogOutIcon,
   MenuIcon,
+  ShieldCheckIcon,
   ShoppingBagIcon,
+  UserIcon,
 } from './HeaderIcons';
 import { HeaderNav } from './HeaderNav';
 import { HeaderSearch, HeaderSearchFallback } from './HeaderSearch';
+import { HeaderUserAvatarCircle } from './HeaderUserMenu';
 import { HEADER_BRAND, HEADER_COPY, HEADER_ROUTES } from './header-config';
+import type { HeaderUser } from './header-auth';
+import { useHeaderUser } from './useHeaderUser';
 
 interface HeaderMobileMenuProps {
   hasUnreadNotifications?: boolean;
   pendingOrdersCount?: number;
-  userDisplayName?: string | null;
+  initialUser?: HeaderUser | null;
 }
 
 export function HeaderMobileMenu({
   hasUnreadNotifications = false,
   pendingOrdersCount = 0,
-  userDisplayName = null,
+  initialUser = null,
 }: HeaderMobileMenuProps) {
+  const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
+  const [isSigningOut, setIsSigningOut] = useState(false);
+  const { user, signOut } = useHeaderUser(initialUser);
 
   useEffect(() => {
     if (!isOpen) {
@@ -40,6 +51,22 @@ export function HeaderMobileMenu({
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [isOpen]);
+
+  async function handleLogout() {
+    setIsSigningOut(true);
+    const { error } = await signOut();
+    setIsSigningOut(false);
+
+    if (error) {
+      toast.error(error);
+      return;
+    }
+
+    setIsOpen(false);
+    toast.success('Đã đăng xuất.');
+    router.push('/');
+    router.refresh();
+  }
 
   return (
     <div className="lg:hidden">
@@ -96,6 +123,26 @@ export function HeaderMobileMenu({
             </div>
 
             <div className="flex flex-1 flex-col gap-5 overflow-y-auto p-4">
+              {user ? (
+                <div className="flex items-center gap-3 rounded-xl border border-outline-variant/60 bg-surface-low/60 p-3">
+                  <HeaderUserAvatarCircle
+                    displayName={user.displayName}
+                    avatarUrl={user.avatarUrl}
+                    size="md"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-on-surface">
+                      {user.displayName}
+                    </p>
+                    {user.email ? (
+                      <p className="truncate text-xs text-on-surface-variant">
+                        {user.email}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
+
               <Suspense fallback={<HeaderSearchFallback />}>
                 <HeaderSearch onSubmitted={() => setIsOpen(false)} />
               </Suspense>
@@ -107,6 +154,17 @@ export function HeaderMobileMenu({
 
               <div className="border-t border-outline-variant/60 pt-4">
                 <div className="flex flex-col gap-1">
+                  {user ? (
+                    <Link
+                      href={HEADER_ROUTES.profile}
+                      onClick={() => setIsOpen(false)}
+                      className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium text-on-surface-variant transition-colors hover:bg-surface-low hover:text-primary"
+                    >
+                      <UserIcon className="h-4 w-4" />
+                      {HEADER_COPY.profileLabel}
+                    </Link>
+                  ) : null}
+
                   <Link
                     href={HEADER_ROUTES.notifications}
                     onClick={() => setIsOpen(false)}
@@ -139,27 +197,53 @@ export function HeaderMobileMenu({
                       </span>
                     ) : null}
                   </Link>
+
+                  {user?.role === 'admin' ? (
+                    <Link
+                      href={HEADER_ROUTES.admin}
+                      onClick={() => setIsOpen(false)}
+                      className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium text-on-surface-variant transition-colors hover:bg-surface-low hover:text-primary"
+                    >
+                      <ShieldCheckIcon className="h-4 w-4" />
+                      {HEADER_COPY.adminLabel}
+                    </Link>
+                  ) : null}
                 </div>
               </div>
             </div>
 
             <div className="flex flex-col gap-2.5 border-t border-outline-variant/60 p-4">
-              <Link
-                href={userDisplayName ? HEADER_ROUTES.profile : HEADER_ROUTES.login}
-                onClick={() => setIsOpen(false)}
-                className="flex h-10 items-center justify-center rounded-lg border border-outline-variant px-4 text-sm font-semibold text-on-surface transition-colors hover:border-primary hover:text-primary"
-              >
-                {userDisplayName ?? HEADER_COPY.loginLabel}
-              </Link>
+              {user ? (
+                <button
+                  type="button"
+                  disabled={isSigningOut}
+                  onClick={() => void handleLogout()}
+                  className="flex h-10 items-center justify-center gap-2 rounded-lg border border-urgent/30 px-4 text-sm font-semibold text-urgent transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <LogOutIcon className="h-4 w-4" />
+                  {isSigningOut
+                    ? HEADER_COPY.loggingOutLabel
+                    : HEADER_COPY.logoutLabel}
+                </button>
+              ) : (
+                <>
+                  <Link
+                    href={HEADER_ROUTES.login}
+                    onClick={() => setIsOpen(false)}
+                    className="flex h-10 items-center justify-center rounded-lg border border-outline-variant px-4 text-sm font-semibold text-on-surface transition-colors hover:border-primary hover:text-primary"
+                  >
+                    {HEADER_COPY.loginLabel}
+                  </Link>
 
-              <Link
-                href={HEADER_ROUTES.auctions}
-                onClick={() => setIsOpen(false)}
-                className="flex h-10 items-center justify-center gap-2 rounded-lg bg-primary-container px-4 text-sm font-semibold text-on-primary-container transition-colors hover:bg-secondary-container"
-              >
-                <GavelIcon className="h-4 w-4" />
-                {HEADER_COPY.ctaLabel}
-              </Link>
+                  <Link
+                    href={HEADER_ROUTES.register}
+                    onClick={() => setIsOpen(false)}
+                    className="flex h-10 items-center justify-center rounded-lg bg-primary-container px-4 text-sm font-semibold text-on-primary-container transition-colors hover:bg-secondary-container"
+                  >
+                    {HEADER_COPY.registerLabel}
+                  </Link>
+                </>
+              )}
             </div>
           </div>
         </div>
