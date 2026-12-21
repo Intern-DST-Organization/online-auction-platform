@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Button, Checkbox, Input } from 'antd';
 import { toast } from 'react-toastify';
 import { loginUserAction } from '../actions';
+import { GoogleAuthButton } from './GoogleAuthButton';
 import type { ActionResult } from '@/types/common';
 
 const INITIAL_STATE: ActionResult<{ redirectTo: string }> | null = null;
@@ -38,21 +39,7 @@ export function UserLoginForm() {
     (state?.success === false ? state.fieldErrors?.password?.[0] : undefined);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#f9f9f9] text-[#1a1c1c]">
-      {/* Header */}
-      <header className="w-full bg-white border-b border-[#e2e8f0] px-4 sm:px-8 h-16 flex items-center justify-between">
-        <Link href="/" className="text-xl font-bold tracking-tight text-[#006591]">
-          AuctionHub
-        </Link>
-        <Link
-          href="/guide"
-          aria-label="Hướng dẫn"
-          className="w-8 h-8 rounded-full border border-[#bec8d2] flex items-center justify-center text-sm font-medium text-[#3e4850] hover:text-[#006591] hover:border-[#006591]"
-        >
-          ?
-        </Link>
-      </header>
-
+    <div className="flex-1 flex flex-col bg-[#f9f9f9] text-[#1a1c1c]">
       {/* Main */}
       <main className="flex-1 flex items-center justify-center px-4 py-8">
         <div className="w-full max-w-md bg-white rounded-2xl border border-[#bec8d2]/70 shadow-sm p-6 sm:p-8">
@@ -165,6 +152,17 @@ export function UserLoginForm() {
               {isPending ? 'Đang đăng nhập...' : 'Đăng nhập'}
             </Button>
           </form>
+
+          <div className="relative my-5">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-[#e2e8f0]" />
+            </div>
+            <div className="relative flex justify-center text-xs uppercase">
+              <span className="bg-white px-2.5 text-[#6e7881]">Hoặc</span>
+            </div>
+          </div>
+
+          <GoogleAuthButton label="Đăng nhập bằng Google" />
 
           <p className="mt-6 text-center text-sm text-[#3e4850]">
             Chưa có tài khoản?{' '}

@@ -252,6 +252,15 @@ export async function registerUserAction(
     };
   }
 
+  // Supabase trả về identities rỗng khi email đã tồn tại (kể cả tài khoản Google OAuth)
+  if (authData.user.identities && authData.user.identities.length === 0) {
+    return {
+      success: false,
+      error:
+        'Email này đã được sử dụng (hoặc đã liên kết với Google). Vui lòng đăng nhập bằng Google hoặc dùng Quên mật khẩu.',
+    };
+  }
+
   // Cập nhật thông tin hồ sơ (phone, national_id lưu kiểu string giữ số 0 đầu)
   await supabase
     .from('profiles')

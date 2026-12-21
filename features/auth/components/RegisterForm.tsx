@@ -7,6 +7,7 @@ import { Button, Checkbox, DatePicker, Form, Input } from 'antd';
 import { toast } from 'react-toastify';
 import { registerUserAction } from '../actions';
 import { registerSchema, type RegisterInput } from '../schemas';
+import { GoogleAuthButton } from './GoogleAuthButton';
 
 function generateCaptcha(length = 5): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -114,22 +115,7 @@ export function RegisterForm() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#f9f9f9] text-[#1a1c1c]">
-      {/* Header */}
-      <header className="w-full bg-white border-b border-[#e2e8f0] px-4 sm:px-8 h-16 flex items-center justify-between">
-        <Link href="/" className="text-xl font-bold tracking-tight text-[#006591]">
-          AuctionHub
-        </Link>
-        <div className="flex items-center gap-3">
-          <Link
-            href="/login"
-            className="text-sm font-medium text-[#3e4850] hover:text-[#006591]"
-          >
-            Đăng nhập
-          </Link>
-        </div>
-      </header>
-
+    <div className="flex-1 flex flex-col bg-[#f9f9f9] text-[#1a1c1c]">
       {/* Main */}
       <main className="flex-1 flex items-center justify-center px-4 py-8">
         <div className="w-full max-w-2xl bg-white rounded-2xl border border-[#bec8d2]/70 shadow-sm p-6 sm:p-10">
@@ -325,6 +311,17 @@ export function RegisterForm() {
               {isSubmitting ? 'Đang đăng ký...' : 'Đăng ký'}
             </Button>
           </Form>
+
+          <div className="relative my-5">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-[#e2e8f0]" />
+            </div>
+            <div className="relative flex justify-center text-xs uppercase">
+              <span className="bg-white px-2.5 text-[#6e7881]">Hoặc</span>
+            </div>
+          </div>
+
+          <GoogleAuthButton label="Đăng ký nhanh bằng Google" />
         </div>
       </main>
     </div>
