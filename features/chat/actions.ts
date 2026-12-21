@@ -153,9 +153,12 @@ async function getOrCreateConversation(
   };
 }
 
-async function broadcastMessage(conversationId: string, message: ChatMessage) {
+async function sendBroadcast(
+  channelName: string,
+  payload: Record<string, unknown>,
+) {
   const admin = createAdminClient();
-  const channel = admin.channel(`chat:${conversationId}`);
+  const channel = admin.channel(channelName);
 
   await new Promise<void>((resolve) => {
     let finished = false;
@@ -171,7 +174,7 @@ async function broadcastMessage(conversationId: string, message: ChatMessage) {
         await channel.send({
           type: 'broadcast',
           event: 'message',
-          payload: { message },
+          payload,
         });
         clearTimeout(timeout);
         finish();
@@ -183,6 +186,13 @@ async function broadcastMessage(conversationId: string, message: ChatMessage) {
   });
 
   await channel.unsubscribe();
+}
+
+async function broadcastMessage(conversationId: string, message: ChatMessage) {
+  await Promise.all([
+    sendBroadcast(`chat:${conversationId}`, { message }),
+    sendBroadcast('chat:admin-inbox', { conversationId, message }),
+  ]);
 }
 
 export async function getChatSnapshot(): Promise<ActionResult<ChatSnapshot>> {
@@ -445,4 +455,14 @@ export async function updateChatConversation(
       error: error instanceof Error ? error.message : 'Không thể cập nhật hội thoại.',
     };
   }
+}
+
+export async function assignChatConversationToMe(
+  conversationId: string,
+): Promise<ActionResult<ChatConversation>> {
+  const adminUserId = await assertAdmin().catch(() => null);
+  if (!adminUserId) {
+    return { success: false, error: 'Bạn không có quyền cập nhật hội thoại.' };
+  }
+  return updateChatConversation(conversationId, { assignedAdminId: adminUserId });
 }
