@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Inter } from "next/font/google";
 import { AppProviders } from "@/components/layout/AppProviders";
+import { SiteHeader } from "@/components/layout/SiteHeader";
+import { SiteHeaderGate } from "@/components/layout/SiteHeaderGate";
 import "./globals.css";
 
 const inter = Inter({
@@ -19,7 +22,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="vi" className={`${inter.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col bg-background text-foreground font-sans">
-        <AppProviders>{children}</AppProviders>
+        <AppProviders>
+          <Suspense fallback={<div className="h-[100px] bg-white" />}>
+            <SiteHeaderGate>
+              <SiteHeader />
+            </SiteHeaderGate>
+          </Suspense>
+          {children}
+        </AppProviders>
       </body>
     </html>
   );
