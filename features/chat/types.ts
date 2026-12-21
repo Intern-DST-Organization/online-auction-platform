@@ -34,4 +34,5 @@ export interface ChatSnapshot {
 
 export interface AdminConversationSummary extends ChatConversation {
   assigned_admin_name: string | null;
+  participant_label: string;
 }

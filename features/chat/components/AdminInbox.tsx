@@ -38,6 +38,7 @@ export function AdminInbox() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const selectedSummary = conversations.find((item) => item.id === selectedId);
 
   async function loadConversations() {
     const result = await getAdminConversations();
@@ -180,9 +181,6 @@ export function AdminInbox() {
               <p className="p-4 text-sm text-on-surface-variant">Chưa có hội thoại nào.</p>
             ) : (
               conversations.map((item) => {
-                const label = item.user_id
-                  ? `User ${item.user_id.slice(0, 8)}`
-                  : `Khách #${item.visitor_code ?? '????'}`;
                 return (
                   <button
                     key={item.id}
@@ -193,7 +191,9 @@ export function AdminInbox() {
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <span className="truncate text-sm font-semibold text-on-surface">{label}</span>
+                      <span className="truncate text-sm font-semibold text-on-surface">
+                        {item.participant_label}
+                      </span>
                       <span className="shrink-0 text-[10px] text-on-surface-variant">
                         {formatDate(item.last_message_at)}
                       </span>
@@ -228,9 +228,10 @@ export function AdminInbox() {
               <header className="flex items-center justify-between border-b border-outline-variant/60 px-4 py-3">
                 <div>
                   <p className="font-semibold text-on-surface">
-                    {selected.user_id
-                      ? `User ${selected.user_id.slice(0, 8)}`
-                      : `Khách #${selected.visitor_code ?? '????'}`}
+                    {selectedSummary?.participant_label ??
+                      (selected.user_id
+                        ? `User ${selected.user_id.slice(0, 8)}`
+                        : `Khách #${selected.visitor_code ?? '????'}`)}
                   </p>
                   <p className="text-xs text-on-surface-variant">
                     {selected.assigned_admin_id ? 'Đã có Admin phụ trách' : 'Chưa phân công'}

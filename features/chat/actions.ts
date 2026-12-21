@@ -290,15 +290,26 @@ export async function getAdminConversations(): Promise<
       .order('last_message_at', { ascending: false });
 
     if (error) throw error;
-    const conversations = (data ?? []).map((item) => {
+    const conversations = await Promise.all((data ?? []).map(async (item) => {
       const row = item as unknown as ChatConversation & {
         assigned_admin?: { full_name: string | null } | null;
       };
+      let participantLabel = `Khách #${row.visitor_code ?? '????'}`;
+      if (row.user_id) {
+        const { data: authUser } = await admin.auth.admin.getUserById(row.user_id);
+        const metadata = authUser.user?.user_metadata ?? {};
+        const username =
+          typeof metadata.username === 'string' && metadata.username.trim()
+            ? metadata.username.trim()
+            : authUser.user?.email?.split('@')[0] ?? row.user_id.slice(0, 8);
+        participantLabel = username;
+      }
       return {
         ...row,
         assigned_admin_name: row.assigned_admin?.full_name ?? null,
+        participant_label: participantLabel,
       } as AdminConversationSummary;
-    });
+    }));
     return { success: true, data: asAdminConversations(conversations) };
   } catch (error) {
     return {
