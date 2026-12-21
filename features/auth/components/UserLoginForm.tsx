@@ -3,15 +3,19 @@
 import { useActionState, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { Button, Checkbox, Input } from 'antd';
 import { toast } from 'react-toastify';
 import { loginUserAction } from '../actions';
+import { GoogleAuthButton } from './GoogleAuthButton';
 import type { ActionResult } from '@/types/common';
 
 const INITIAL_STATE: ActionResult<{ redirectTo: string }> | null = null;
 
 export function UserLoginForm() {
   const router = useRouter();
-  const [showPassword, setShowPassword] = useState(false);
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(true);
   const [clientErrors, setClientErrors] = useState<Record<string, string>>({});
   const [state, formAction, isPending] = useActionState(loginUserAction, INITIAL_STATE);
 
@@ -35,21 +39,7 @@ export function UserLoginForm() {
     (state?.success === false ? state.fieldErrors?.password?.[0] : undefined);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#f9f9f9] text-[#1a1c1c]">
-      {/* Header */}
-      <header className="w-full bg-white border-b border-[#e2e8f0] px-4 sm:px-8 h-16 flex items-center justify-between">
-        <Link href="/" className="text-xl font-bold tracking-tight text-[#006591]">
-          AuctionHub
-        </Link>
-        <Link
-          href="/guide"
-          aria-label="Hướng dẫn"
-          className="w-8 h-8 rounded-full border border-[#bec8d2] flex items-center justify-center text-sm font-medium text-[#3e4850] hover:text-[#006591] hover:border-[#006591]"
-        >
-          ?
-        </Link>
-      </header>
-
+    <div className="flex-1 flex flex-col bg-[#f9f9f9] text-[#1a1c1c]">
       {/* Main */}
       <main className="flex-1 flex items-center justify-center px-4 py-8">
         <div className="w-full max-w-md bg-white rounded-2xl border border-[#bec8d2]/70 shadow-sm p-6 sm:p-8">
@@ -82,17 +72,19 @@ export function UserLoginForm() {
               >
                 Email hoặc Tên đăng nhập
               </label>
-              <input
+              <Input
                 id="identifier"
                 name="identifier"
-                type="text"
+                size="large"
                 autoComplete="username"
                 placeholder="Nhập email hoặc tên đăng nhập"
                 disabled={isPending}
-                onChange={() =>
-                  setClientErrors((prev) => ({ ...prev, identifier: '' }))
-                }
-                className="w-full rounded-xl border border-[#bec8d2] bg-[#f9f9f9] px-3.5 py-2.5 text-sm text-[#1a1c1c] placeholder:text-[#6e7881] focus:border-[#006591] focus:bg-white focus:outline-none disabled:opacity-60"
+                value={identifier}
+                status={identifierError ? 'error' : undefined}
+                onChange={(e) => {
+                  setIdentifier(e.target.value);
+                  setClientErrors((prev) => ({ ...prev, identifier: '' }));
+                }}
               />
               {identifierError && (
                 <p className="mt-1 text-xs text-[#ba1a1a]">{identifierError}</p>
@@ -107,28 +99,20 @@ export function UserLoginForm() {
               >
                 Mật khẩu
               </label>
-              <div className="relative">
-                <input
-                  id="password"
-                  name="password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="current-password"
-                  placeholder="Nhập mật khẩu của bạn"
-                  disabled={isPending}
-                  onChange={() =>
-                    setClientErrors((prev) => ({ ...prev, password: '' }))
-                  }
-                  className="w-full rounded-xl border border-[#bec8d2] bg-[#f9f9f9] px-3.5 py-2.5 pr-14 text-sm text-[#1a1c1c] placeholder:text-[#6e7881] focus:border-[#006591] focus:bg-white focus:outline-none disabled:opacity-60"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                  className="absolute inset-y-0 right-0 px-3 flex items-center text-xs font-medium text-[#6e7881] hover:text-[#1a1c1c]"
-                >
-                  {showPassword ? 'Ẩn' : 'Hiện'}
-                </button>
-              </div>
+              <Input.Password
+                id="password"
+                name="password"
+                size="large"
+                autoComplete="current-password"
+                placeholder="Nhập mật khẩu của bạn"
+                disabled={isPending}
+                value={password}
+                status={passwordError ? 'error' : undefined}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  setClientErrors((prev) => ({ ...prev, password: '' }));
+                }}
+              />
               {passwordError && (
                 <p className="mt-1 text-xs text-[#ba1a1a]">{passwordError}</p>
               )}
@@ -136,17 +120,18 @@ export function UserLoginForm() {
 
             {/* Ghi nhớ & Quên mật khẩu */}
             <div className="flex items-center justify-between pt-1">
-              <label className="flex items-center gap-2 text-sm text-[#3e4850] cursor-pointer">
-                <input
-                  id="rememberMe"
-                  name="rememberMe"
-                  type="checkbox"
-                  defaultChecked
-                  disabled={isPending}
-                  className="h-4 w-4 rounded border-[#bec8d2] text-[#006591] focus:ring-[#006591]"
-                />
-                <span>Ghi nhớ</span>
-              </label>
+              <input
+                type="hidden"
+                name="rememberMe"
+                value={rememberMe ? 'on' : 'off'}
+              />
+              <Checkbox
+                checked={rememberMe}
+                disabled={isPending}
+                onChange={(e) => setRememberMe(e.target.checked)}
+              >
+                Ghi nhớ
+              </Checkbox>
               <Link
                 href="/forgot-password"
                 className="text-sm font-medium text-[#006591] hover:underline"
@@ -156,14 +141,28 @@ export function UserLoginForm() {
             </div>
 
             {/* Nút Đăng nhập */}
-            <button
-              type="submit"
-              disabled={isPending}
-              className="w-full rounded-xl bg-[#006591] px-4 py-3 text-sm font-semibold text-white hover:bg-[#004c6e] transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+            <Button
+              type="primary"
+              htmlType="submit"
+              size="large"
+              block
+              loading={isPending}
+              className="!bg-[#006591] hover:!bg-[#004c6e] !h-11 !font-semibold !rounded-xl"
             >
               {isPending ? 'Đang đăng nhập...' : 'Đăng nhập'}
-            </button>
+            </Button>
           </form>
+
+          <div className="relative my-5">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-[#e2e8f0]" />
+            </div>
+            <div className="relative flex justify-center text-xs uppercase">
+              <span className="bg-white px-2.5 text-[#6e7881]">Hoặc</span>
+            </div>
+          </div>
+
+          <GoogleAuthButton label="Đăng nhập bằng Google" />
 
           <p className="mt-6 text-center text-sm text-[#3e4850]">
             Chưa có tài khoản?{' '}

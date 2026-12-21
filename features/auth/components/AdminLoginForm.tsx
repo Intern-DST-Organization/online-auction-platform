@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { Button, Checkbox, Input } from 'antd';
 import { toast } from 'react-toastify';
 import { loginAdminAction } from '../actions';
 import type { ActionResult } from '@/types/common';
@@ -12,7 +13,9 @@ const INITIAL_STATE: ActionResult<{ redirectTo: string }> | null = null;
 export function AdminLoginForm() {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
-  const [showPassword, setShowPassword] = useState(false);
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(true);
   const [clientErrors, setClientErrors] = useState<Record<string, string>>({});
   const [state, formAction, isPending] = useActionState(loginAdminAction, INITIAL_STATE);
 
@@ -30,6 +33,9 @@ export function AdminLoginForm() {
 
   const handleReset = () => {
     formRef.current?.reset();
+    setIdentifier('');
+    setPassword('');
+    setRememberMe(true);
     setClientErrors({});
   };
 
@@ -90,17 +96,19 @@ export function AdminLoginForm() {
                 >
                   Tài khoản
                 </label>
-                <input
+                <Input
                   id="identifier"
                   name="identifier"
-                  type="text"
+                  size="large"
                   autoComplete="username"
                   placeholder="Nhập email hoặc tên tài khoản"
                   disabled={isPending}
-                  onChange={() =>
-                    setClientErrors((prev) => ({ ...prev, identifier: '' }))
-                  }
-                  className="w-full rounded-lg border border-[#bec8d2] bg-[#f9f9f9] px-3.5 py-2.5 text-sm text-[#1a1c1c] placeholder:text-[#6e7881] focus:border-[#006591] focus:bg-white focus:outline-none disabled:opacity-60"
+                  value={identifier}
+                  status={identifierError ? 'error' : undefined}
+                  onChange={(e) => {
+                    setIdentifier(e.target.value);
+                    setClientErrors((prev) => ({ ...prev, identifier: '' }));
+                  }}
                 />
                 {identifierError && (
                   <p className="mt-1 text-xs text-[#ba1a1a]">{identifierError}</p>
@@ -123,65 +131,61 @@ export function AdminLoginForm() {
                     Quên mật khẩu?
                   </Link>
                 </div>
-                <div className="relative">
-                  <input
-                    id="password"
-                    name="password"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete="current-password"
-                    placeholder="Nhập mật khẩu"
-                    disabled={isPending}
-                    onChange={() =>
-                      setClientErrors((prev) => ({ ...prev, password: '' }))
-                    }
-                    className="w-full rounded-lg border border-[#bec8d2] bg-[#f9f9f9] px-3.5 py-2.5 pr-10 text-sm text-[#1a1c1c] placeholder:text-[#6e7881] focus:border-[#006591] focus:bg-white focus:outline-none disabled:opacity-60"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                    className="absolute inset-y-0 right-0 px-3 flex items-center text-[#6e7881] hover:text-[#1a1c1c]"
-                  >
-                    {showPassword ? 'Ẩn' : 'Hiện'}
-                  </button>
-                </div>
+                <Input.Password
+                  id="password"
+                  name="password"
+                  size="large"
+                  autoComplete="current-password"
+                  placeholder="Nhập mật khẩu"
+                  disabled={isPending}
+                  value={password}
+                  status={passwordError ? 'error' : undefined}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    setClientErrors((prev) => ({ ...prev, password: '' }));
+                  }}
+                />
                 {passwordError && (
                   <p className="mt-1 text-xs text-[#ba1a1a]">{passwordError}</p>
                 )}
               </div>
 
               {/* Ghi nhớ đăng nhập */}
-              <div className="flex items-center gap-2 pt-1">
+              <div className="pt-1">
                 <input
-                  id="rememberMe"
+                  type="hidden"
                   name="rememberMe"
-                  type="checkbox"
-                  defaultChecked
-                  disabled={isPending}
-                  className="h-4 w-4 rounded border-[#bec8d2] text-[#006591] focus:ring-[#006591]"
+                  value={rememberMe ? 'on' : 'off'}
                 />
-                <label htmlFor="rememberMe" className="text-sm text-[#3e4850]">
+                <Checkbox
+                  checked={rememberMe}
+                  disabled={isPending}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                >
                   Ghi nhớ đăng nhập
-                </label>
+                </Checkbox>
               </div>
 
               {/* Nút hành động */}
               <div className="grid grid-cols-2 gap-3 pt-2">
-                <button
-                  type="submit"
-                  disabled={isPending}
-                  className="rounded-lg bg-[#006591] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#004c6e] transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+                <Button
+                  type="primary"
+                  htmlType="submit"
+                  size="large"
+                  loading={isPending}
+                  className="!bg-[#006591] hover:!bg-[#004c6e] !font-medium !rounded-lg"
                 >
                   {isPending ? 'Đang đăng nhập...' : 'Đăng nhập'}
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  htmlType="button"
+                  size="large"
                   onClick={handleReset}
                   disabled={isPending}
-                  className="rounded-lg bg-[#eeeeee] px-4 py-2.5 text-sm font-medium text-[#1a1c1c] hover:bg-[#e2e2e2] transition-colors disabled:opacity-60"
+                  className="!rounded-lg !font-medium"
                 >
                   Nhập lại
-                </button>
+                </Button>
               </div>
             </form>
 

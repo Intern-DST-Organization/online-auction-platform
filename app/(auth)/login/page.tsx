@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { UserLoginForm } from '@/features/auth/components/UserLoginForm';
 
@@ -7,5 +8,9 @@ export const metadata: Metadata = {
 };
 
 export default function UserLoginPage() {
-  return <UserLoginForm />;
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#f9f9f9]" />}>
+      <UserLoginForm />
+    </Suspense>
+  );
 }
