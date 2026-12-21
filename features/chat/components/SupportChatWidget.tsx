@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, Suspense } from 'react';
 import { usePathname } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { AUTH_STATE_CHANGED_EVENT } from '@/lib/auth-events';
@@ -21,7 +21,7 @@ function appendUnique(messages: ChatMessage[], next: ChatMessage): ChatMessage[]
   return [...messages, next];
 }
 
-export function SupportChatWidget() {
+export function SupportChatWidgetContent() {
   const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -206,5 +206,12 @@ export function SupportChatWidget() {
         Gửi tin nhắn
       </button>
     </div>
+  );
+}
+export function SupportChatWidget() {
+  return (
+    <Suspense fallback={null}>
+      <SupportChatWidgetContent />
+    </Suspense>
   );
 }
