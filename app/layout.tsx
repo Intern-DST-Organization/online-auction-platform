@@ -6,6 +6,7 @@ import { SiteFooter } from "@/components/layout/footer/SiteFooter";
 import { SiteFooterGate } from "@/components/layout/footer/SiteFooterGate";
 import { SiteHeader } from "@/components/layout/header/SiteHeader";
 import { SiteHeaderGate } from "@/components/layout/header/SiteHeaderGate";
+import { SupportChatWidget } from "@/features/chat/components/SupportChatWidget";
 import "./globals.css";
 
 const inter = Inter({
@@ -31,6 +32,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             </SiteHeaderGate>
           </Suspense>
           {children}
+          <SupportChatWidget />
           <Suspense fallback={null}>
             <SiteFooterGate>
               <SiteFooter />
