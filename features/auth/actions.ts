@@ -3,7 +3,12 @@
 import * as yup from 'yup';
 import { createClient } from '@/lib/supabase/server';
 import type { ActionResult } from '@/types/common';
-import { adminLoginSchema, type AdminLoginInput } from './schemas';
+import {
+  adminLoginSchema,
+  userLoginSchema,
+  type AdminLoginInput,
+  type UserLoginInput,
+} from './schemas';
 
 export async function loginAdminAction(
   _prevState: ActionResult<{ redirectTo: string }> | null,
@@ -101,5 +106,99 @@ export async function loginAdminAction(
   return {
     success: true,
     data: { redirectTo: '/admin' },
+  };
+}
+
+export async function loginUserAction(
+  _prevState: ActionResult<{ redirectTo: string }> | null,
+  formData: FormData,
+): Promise<ActionResult<{ redirectTo: string }>> {
+  const rawInput = {
+    identifier: String(formData.get('identifier') ?? ''),
+    password: String(formData.get('password') ?? ''),
+    rememberMe: formData.get('rememberMe') === 'on',
+  };
+
+  let validatedData: UserLoginInput;
+  try {
+    validatedData = await userLoginSchema.validate(rawInput, {
+      abortEarly: false,
+    });
+  } catch (err) {
+    if (err instanceof yup.ValidationError) {
+      const fieldErrors: Record<string, string[]> = {};
+      for (const issue of err.inner) {
+        const key = issue.path ?? 'form';
+        fieldErrors[key] = [...(fieldErrors[key] ?? []), issue.message];
+      }
+      return {
+        success: false,
+        error: 'Vui lòng kiểm tra lại thông tin đăng nhập.',
+        fieldErrors,
+      };
+    }
+    return {
+      success: false,
+      error: 'Dữ liệu đăng nhập không hợp lệ.',
+    };
+  }
+
+  const { identifier, password } = validatedData;
+  const supabase = await createClient();
+
+  const email = identifier.includes('@') ? identifier : '';
+  if (!email) {
+    return {
+      success: false,
+      error:
+        'Vui lòng nhập đúng định dạng email (đăng nhập bằng tên đăng nhập sẽ kích hoạt khi đồng bộ cột username trong DB).',
+    };
+  }
+
+  const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
+    email,
+    password,
+  });
+
+  if (authError || !authData.user) {
+    return {
+      success: false,
+      error: 'Email hoặc mật khẩu không đúng.',
+    };
+  }
+
+  const { data: profile, error: profileError } = await supabase
+    .from('profiles')
+    .select('is_locked, locked_until, lock_reason')
+    .eq('id', authData.user.id)
+    .single<{
+      is_locked: boolean;
+      locked_until: string | null;
+      lock_reason: string | null;
+    }>();
+
+  if (profileError || !profile) {
+    await supabase.auth.signOut();
+    return {
+      success: false,
+      error: 'Không thể xác minh thông tin tài khoản.',
+    };
+  }
+
+  const isTemporarilyLocked =
+    profile.locked_until !== null && new Date(profile.locked_until) > new Date();
+
+  if (profile.is_locked || isTemporarilyLocked) {
+    await supabase.auth.signOut();
+    const reasonText = profile.lock_reason ? ` Lý do: ${profile.lock_reason}.` : '';
+    return {
+      success: false,
+      error: `Tài khoản của bạn đang bị khóa.${reasonText}`,
+    };
+  }
+
+  return {
+    success: true,
+    data: { redirectTo: '/' },
   };
 }
