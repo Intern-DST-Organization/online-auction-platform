@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Inter } from "next/font/google";
 import { AppProviders } from "@/components/layout/AppProviders";
-import { SiteHeader } from "@/components/layout/SiteHeader";
-import { SiteHeaderGate } from "@/components/layout/SiteHeaderGate";
+import { SiteHeader } from "@/components/layout/header/SiteHeader";
+import { SiteHeaderGate } from "@/components/layout/header/SiteHeaderGate";
 import "./globals.css";
 
 const inter = Inter({
