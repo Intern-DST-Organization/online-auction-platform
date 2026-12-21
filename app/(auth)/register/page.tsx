@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { RegisterForm } from '@/features/auth/components/RegisterForm';
 
@@ -7,5 +8,9 @@ export const metadata: Metadata = {
 };
 
 export default function RegisterPage() {
-  return <RegisterForm />;
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#f9f9f9]" />}>
+      <RegisterForm />
+    </Suspense>
+  );
 }
