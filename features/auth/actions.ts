@@ -5,8 +5,10 @@ import { createClient } from '@/lib/supabase/server';
 import type { ActionResult } from '@/types/common';
 import {
   adminLoginSchema,
+  registerSchema,
   userLoginSchema,
   type AdminLoginInput,
+  type RegisterInput,
   type UserLoginInput,
 } from './schemas';
 
@@ -200,5 +202,70 @@ export async function loginUserAction(
   return {
     success: true,
     data: { redirectTo: '/' },
+  };
+}
+
+export async function registerUserAction(
+  payload: RegisterInput,
+): Promise<ActionResult<{ redirectTo: string }>> {
+  let validatedData: RegisterInput;
+  try {
+    validatedData = await registerSchema.validate(payload, {
+      abortEarly: false,
+    });
+  } catch (err) {
+    if (err instanceof yup.ValidationError) {
+      const fieldErrors: Record<string, string[]> = {};
+      for (const issue of err.inner) {
+        const key = issue.path ?? 'form';
+        fieldErrors[key] = [...(fieldErrors[key] ?? []), issue.message];
+      }
+      return {
+        success: false,
+        error: 'Vui lòng kiểm tra lại thông tin đăng ký.',
+        fieldErrors,
+      };
+    }
+    return {
+      success: false,
+      error: 'Dữ liệu đăng ký không hợp lệ.',
+    };
+  }
+
+  const supabase = await createClient();
+
+  const { data: authData, error: signUpError } = await supabase.auth.signUp({
+    email: validatedData.email,
+    password: validatedData.password,
+    options: {
+      data: {
+        full_name: validatedData.fullName,
+        username: validatedData.username,
+      },
+    },
+  });
+
+  if (signUpError || !authData.user) {
+    return {
+      success: false,
+      error: signUpError?.message || 'Đăng ký tài khoản thất bại. Vui lòng thử lại.',
+    };
+  }
+
+  // Cập nhật thông tin hồ sơ (phone, national_id lưu kiểu string giữ số 0 đầu)
+  await supabase
+    .from('profiles')
+    .update({
+      full_name: validatedData.fullName,
+      phone: validatedData.phone,
+      national_id: validatedData.nationalId,
+      date_of_birth: validatedData.dateOfBirth,
+      address: validatedData.address,
+    } as never)
+    .eq('id', authData.user.id);
+
+  return {
+    success: true,
+    data: { redirectTo: '/login' },
   };
 }
