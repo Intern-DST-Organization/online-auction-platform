@@ -2,6 +2,9 @@ import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { AdminInbox } from '@/features/chat/components/AdminInbox';
 
+// Admin authorization depends on the request cookie and cannot be prerendered.
+export const instant = false;
+
 export default async function AdminSupportPage() {
   const supabase = await createClient();
   const {
