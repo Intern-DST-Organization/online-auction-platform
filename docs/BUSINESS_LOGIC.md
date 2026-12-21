@@ -60,7 +60,7 @@ Hệ thống là sàn **đấu giá trực tuyến mô hình C2C**, cho phép th
 | Xem trang chủ, tìm kiếm, lọc SP | Có | Có | Có | `[CONFIRMED]` |
 | Xem chi tiết SP & bảng lịch sử đặt giá | Có | Có | Có | `[CONFIRMED]` |
 | Xem trang Hướng dẫn / Điều khoản / FAQ | Có | Có | Có | `[CONFIRMED]` |
-| Chat tư vấn trực tuyến | Có | Có | Có (trả lời) | `[TBD]` màn hình trả lời cho Admin (`DEC-08`) |
+| Chat tư vấn trực tuyến | Có | Có | Có (trả lời) | `[CONFIRMED]` hội thoại riêng, lịch sử và Admin Inbox (`DEC-08`) |
 | Đăng ký / Quên mật khẩu / Đăng nhập User | Có | — | — | `[CONFIRMED]` |
 | Đăng nhập trang quản trị `/admin` | — | **KHÔNG** | Có | `[SRS-FIXED]` chặn chéo quyền ở route guard + RLS (`BR-AUTH-07`) |
 | Đặt giá thầu (Bid) | **KHÔNG** | Có* | **KHÔNG** | *Trừ khi tự bid SP mình hoặc tài khoản bị khóa (`BR-BID-03`, `BR-BID-04`) |
@@ -212,9 +212,9 @@ approved ──(now < start_time)──► upcoming (Chưa đấu giá / Sắp d
 - `BR-USR-05` `[TBD]` (`DEC-03`): Điều kiện `Hủy đấu giá` (khuyến nghị cấm rút bid).
 
 ### 4.6 Tư vấn trực tuyến (`BR-CHT`)
-- `BR-CHT-01` `[CONFIRMED]`: Hiển thị hotline `CFG-06`; tên `"Khách"` (visitor) hoặc tên đăng nhập (user); chặn gửi tin rỗng.
-- `BR-CHT-02` `[TBD]` (`DEC-08`): Định danh phiên chat cho `visitor` (ví dụ `session_id`).
-- `BR-CHT-03` `[TBD]` (`DEC-08`): Bổ sung **Admin Inbox** trong `/admin`.
+- `BR-CHT-01` `[CONFIRMED]`: Hiển thị hotline `CFG-06`; visitor hiển thị `Khách #<mã>` từ cookie 180 ngày, user hiển thị username; chặn gửi tin rỗng và giới hạn 5000 ký tự.
+- `BR-CHT-02` `[CONFIRMED]` (`DEC-08`): Mỗi visitor/user có một hội thoại riêng với Admin. Visitor chỉ xem được lịch sử theo cookie hiện tại; user xem toàn bộ lịch sử của mình. Khi visitor đăng nhập, không gộp hội thoại cũ mà tạo hội thoại User-Admin mới.
+- `BR-CHT-03` `[CONFIRMED]` (`DEC-08`): Admin Inbox hiển thị mọi hội thoại, sắp xếp theo tin mới nhất, có trạng thái mở/đóng, Admin phụ trách, đánh dấu chưa đọc và cập nhật realtime qua Supabase Realtime.
 
 ### 4.7 Quản trị hệ thống (`BR-ADM`)
 - `BR-ADM-01` `[CONFIRMED]`: Lọc SP theo `Tên SP`, `Người đăng`, `Loại SP`, `Khoảng giá`, `Tình trạng`.
@@ -244,7 +244,7 @@ approved ──(now < start_time)──► upcoming (Chưa đấu giá / Sắp d
 | `DEC-05` | Khóa `username` & xác thực khi đổi `email`. | `BR-USR-02`, `BR-USR-03` |
 | `DEC-06` | Công thức điểm cống hiến, ngưỡng hạng & ưu đãi không vô lý. | Mục 4.8 |
 | `DEC-07` | Quyền sửa/xóa bình luận. | `BR-CMT-02` |
-| `DEC-08` | Admin Inbox chat tư vấn & session ID cho Visitor. | `BR-CHT-02`, `BR-CHT-03` |
+| `DEC-08` | Admin Inbox chat tư vấn, cookie 180 ngày và lịch sử hội thoại Visitor/User. | `BR-CHT-01`, `BR-CHT-02`, `BR-CHT-03` |
 | `DEC-09` | Phạm vi đa ngôn ngữ VI/EN & chặn login khi chưa verify email. | `BR-HOME-08`, `BR-AUTH-05` |
 | `DEC-10` | Danh sách danh mục chuẩn & CRUD Danh mục ở Admin. | `CFG-04`, `BR-ADM-10` |
 | `DEC-11` | Tiêu chí tab `Top đấu giá` & thêm tab `Sắp diễn ra`. | `BR-HOME-03` |
@@ -260,3 +260,4 @@ approved ──(now < start_time)──► upcoming (Chưa đấu giá / Sắp d
 | Phiên bản | Ngày | Rule ID / Mục | Nội dung thay đổi | Người duyệt |
 | :--- | :--- | :--- | :--- | :--- |
 | `1.0.0` | `2026-12-20` | Toàn bộ | Khởi tạo đặc tả nghiệp vụ chuẩn hóa cho dự án Website Đấu Giá (Next.js + Supabase) từ SRS v5.0, Mentor Review và Q&A bổ sung. | Baseline |
+| `1.1.0` | `2026-12-21` | `DEC-08`, `BR-CHT-01..03` | Chốt chức năng tư vấn realtime: cookie Visitor 180 ngày, hội thoại riêng theo Visitor/User, không gộp khi đăng nhập, Admin Inbox, trạng thái mở/đóng, unread và tin nhắn text tối đa 5000 ký tự. | Developer |
