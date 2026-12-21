@@ -14,6 +14,8 @@ import { AuctionCard } from "./AuctionCard";
 interface AuctionListSectionProps {
   products: AuctionProduct[];
   categories: CategoryItem[];
+  showFilters?: boolean;
+  initialCategoryId?: string;
 }
 
 interface DateFilterErrors {
@@ -57,9 +59,11 @@ function matchPriceRange(price: number, range: PriceRangeKey): boolean {
 export function AuctionListSection({
   products,
   categories,
+  showFilters = true,
+  initialCategoryId = "all",
 }: AuctionListSectionProps) {
   const [keyword, setKeyword] = useState("");
-  const [categoryId, setCategoryId] = useState("all");
+  const [categoryId, setCategoryId] = useState(initialCategoryId);
   const [priceRange, setPriceRange] = useState<PriceRangeKey>("all");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
@@ -70,7 +74,9 @@ export function AuctionListSection({
   const [dateErrors, setDateErrors] = useState<DateFilterErrors>({});
 
   const [activeTab, setActiveTab] = useState<AuctionTab>("active");
-  const [quickFilter, setQuickFilter] = useState<string>("all");
+  const [quickFilter, setQuickFilter] = useState<string>(initialCategoryId);
+
+  
 
   const hasActiveFilters = Boolean(
     keyword.trim() ||
@@ -156,6 +162,17 @@ export function AuctionListSection({
     setQuickFilter("all");
   };
 
+  // Chỉ hiển thị các danh mục thực sự có sản phẩm đã duyệt
+  const availableCategories = useMemo(() => {
+    const categoryIdsWithProducts = new Set(
+      products
+        .filter((item) => item.approvalStatus === "approved" && item.category?.id)
+        .map((item) => item.category!.id)
+    );
+
+    return categories.filter((cat) => categoryIdsWithProducts.has(cat.id));
+  }, [products, categories]);
+
   const filteredProducts = useMemo(() => {
     const normalizedKeyword = keyword.trim().toLowerCase();
     const fromMs = appliedDateFrom
@@ -205,7 +222,7 @@ export function AuctionListSection({
         return false;
       }
 
-      // 4. Thời gian (lọc theo ngày kết thúc phiên đấu giá)
+      // 4. Thời gian (lọc khoảng chuẩn theo ngày kết thúc phiên)
       const endMs = new Date(item.endTime).getTime();
 
       if (fromMs !== null && endMs < fromMs) {
@@ -235,255 +252,230 @@ export function AuctionListSection({
   ]);
 
   return (
-    <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-      {/* Thanh tìm kiếm & bộ lọc kết hợp (AND) */}
-      <form
-        onSubmit={handleSearch}
-        noValidate
-        className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4"
-      >
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
-          {/* Tên sản phẩm (không bắt buộc) */}
-          <div className="relative md:col-span-5">
-            <svg
-              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <circle cx="11" cy="11" r="8" />
-              <path d="m21 21-4.3-4.3" />
-            </svg>
-            <input
-              type="text"
-              value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
-              placeholder="Tìm kiếm tên sản phẩm (không bắt buộc)"
-              className="h-11 w-full rounded-lg border border-slate-300 bg-white pl-10 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#006591] focus:outline-none focus:ring-2 focus:ring-[#006591]/15"
-            />
+    <section className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+      {showFilters && (
+        <>
+          {/* Khung tìm kiếm & bộ lọc */}
+          <form
+            onSubmit={handleSearch}
+            className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"
+          >
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
+              {/* Ô tìm kiếm tên sản phẩm */}
+              <div className="relative md:col-span-5">
+                <svg
+                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  aria-hidden="true"
+                >
+                  <circle cx="11" cy="11" r="8" />
+                  <path d="m21 21-4.3-4.3" />
+                </svg>
+                <input
+                  type="text"
+                  value={keyword}
+                  onChange={(e) => setKeyword(e.target.value)}
+                  placeholder="Tìm kiếm tên sản phẩm (không bắt buộc)"
+                  className="h-11 w-full rounded-lg border border-slate-300 bg-white pl-10 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#006591] focus:outline-none focus:ring-2 focus:ring-[#006591]/15"
+                />
+              </div>
+
+              {/* Chọn danh mục */}
+              <div className="md:col-span-4">
+                <select
+                  value={categoryId}
+                  onChange={(e) => setCategoryId(e.target.value)}
+                  className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-800 focus:border-[#006591] focus:outline-none focus:ring-2 focus:ring-[#006591]/15"
+                >
+                  <option value="all">Tất cả danh mục</option>
+                  {availableCategories.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Chọn mức giá */}
+              <div className="md:col-span-3">
+                <select
+                  value={priceRange}
+                  onChange={(e) =>
+                    setPriceRange(e.target.value as PriceRangeKey)
+                  }
+                  className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-800 focus:border-[#006591] focus:outline-none focus:ring-2 focus:ring-[#006591]/15"
+                >
+                  {PRICE_RANGE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Từ ngày */}
+              <div className="md:col-span-4">
+                <div className="flex h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 focus-within:border-[#006591] focus-within:ring-2 focus-within:ring-[#006591]/15">
+                  <span className="shrink-0 text-xs font-medium text-slate-500">
+                    Từ ngày
+                  </span>
+                  <input
+                    type="date"
+                    value={dateFrom}
+                    onChange={(e) => setDateFrom(e.target.value)}
+                    className="w-full bg-transparent text-sm text-slate-800 focus:outline-none"
+                  />
+                </div>
+                {dateErrors.dateFrom && (
+                  <p className="mt-1 text-xs font-medium text-[#b91a24]">
+                    {dateErrors.dateFrom}
+                  </p>
+                )}
+              </div>
+
+              {/* Đến ngày */}
+              <div className="md:col-span-4">
+                <div className="flex h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 focus-within:border-[#006591] focus-within:ring-2 focus-within:ring-[#006591]/15">
+                  <span className="shrink-0 text-xs font-medium text-slate-500">
+                    Đến ngày
+                  </span>
+                  <input
+                    type="date"
+                    value={dateTo}
+                    onChange={(e) => setDateTo(e.target.value)}
+                    className="w-full bg-transparent text-sm text-slate-800 focus:outline-none"
+                  />
+                </div>
+                {dateErrors.dateTo && (
+                  <p className="mt-1 text-xs font-medium text-[#b91a24]">
+                    {dateErrors.dateTo}
+                  </p>
+                )}
+              </div>
+
+              {/* Nút Tìm kiếm + Xóa bộ lọc */}
+              <div className="flex items-center gap-2 md:col-span-4">
+                <button
+                  type="submit"
+                  className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-[#006591] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#004f73]"
+                >
+                  <svg
+                    className="h-4 w-4"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    aria-hidden="true"
+                  >
+                    <circle cx="11" cy="11" r="8" />
+                    <path d="m21 21-4.3-4.3" />
+                  </svg>
+                  Tìm kiếm
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  disabled={!hasActiveFilters}
+                  className="inline-flex h-11 shrink-0 items-center justify-center rounded-lg border border-[#b91a24] bg-[#b91a24] px-4 text-sm font-medium text-white transition-colors hover:bg-[#96141d] disabled:cursor-not-allowed disabled:border-slate-300 disabled:bg-white disabled:text-slate-400"
+                >
+                  Xóa bộ lọc
+                </button>
+              </div>
+            </div>
+          </form>
+
+          {/* Tab trạng thái */}
+          <div className="mt-6 flex flex-wrap items-center gap-6 border-b border-slate-200">
+            {TABS.map((tab) => {
+              const isActive = activeTab === tab.value;
+              return (
+                <button
+                  key={tab.value}
+                  type="button"
+                  onClick={() => setActiveTab(tab.value)}
+                  className={`relative pb-3 text-sm font-medium transition-colors ${
+                    isActive
+                      ? "text-[#006591]"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  {tab.label}
+                  {isActive && (
+                    <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#006591]" />
+                  )}
+                </button>
+              );
+            })}
           </div>
 
-          {/* Danh mục */}
-          <div className="md:col-span-4">
-            <select
-              value={categoryId}
-              onChange={(e) => setCategoryId(e.target.value)}
-              aria-label="Chọn danh mục"
-              className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-800 focus:border-[#006591] focus:outline-none focus:ring-2 focus:ring-[#006591]/15"
+          {/* Hàng chip lọc nhanh */}
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setQuickFilter("all")}
+              className={`rounded-full border px-4 py-1.5 text-sm font-medium transition-colors ${
+                quickFilter === "all"
+                  ? "border-[#006591] bg-[#006591] text-white"
+                  : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
+              }`}
             >
-              <option value="all">Tất cả danh mục</option>
-              {categories.map((cat) => (
-                <option key={cat.id} value={cat.id}>
+              Tất cả
+            </button>
+
+            {availableCategories.map((cat) => {
+              const isActive = quickFilter === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setQuickFilter(cat.id)}
+                  className={`rounded-full border px-4 py-1.5 text-sm font-medium transition-colors ${
+                    isActive
+                      ? "border-[#006591] bg-[#006591] text-white"
+                      : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
+                  }`}
+                >
                   {cat.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Mức giá */}
-          <div className="md:col-span-3">
-            <select
-              value={priceRange}
-              onChange={(e) => setPriceRange(e.target.value as PriceRangeKey)}
-              aria-label="Chọn mức giá"
-              className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-800 focus:border-[#006591] focus:outline-none focus:ring-2 focus:ring-[#006591]/15"
-            >
-              {PRICE_RANGE_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        {/* Hàng lọc thời gian + nút Tìm kiếm & Xóa bộ lọc */}
-        <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-12">
-          <div className="md:col-span-4">
-            <label
-              className={`flex h-11 items-center gap-2 rounded-lg border bg-white px-3 text-sm text-slate-600 focus-within:ring-2 ${
-                dateErrors.dateFrom
-                  ? "border-[#ba1a1a] focus-within:border-[#ba1a1a] focus-within:ring-[#ba1a1a]/15"
-                  : "border-slate-300 focus-within:border-[#006591] focus-within:ring-[#006591]/15"
-              }`}
-            >
-              <span className="shrink-0 text-xs font-medium text-slate-500">
-                Từ ngày
-              </span>
-              <input
-                type="date"
-                value={dateFrom}
-                onChange={(e) => {
-                  setDateFrom(e.target.value);
-                  if (dateErrors.dateFrom || dateErrors.dateTo) {
-                    setDateErrors({});
-                  }
-                }}
-                aria-invalid={Boolean(dateErrors.dateFrom)}
-                className="w-full bg-transparent text-sm text-slate-900 focus:outline-none"
-              />
-            </label>
-            {dateErrors.dateFrom && (
-              <p className="mt-1 text-xs font-medium text-[#ba1a1a]">
-                {dateErrors.dateFrom}
-              </p>
-            )}
-          </div>
-
-          <div className="md:col-span-4">
-            <label
-              className={`flex h-11 items-center gap-2 rounded-lg border bg-white px-3 text-sm text-slate-600 focus-within:ring-2 ${
-                dateErrors.dateTo
-                  ? "border-[#ba1a1a] focus-within:border-[#ba1a1a] focus-within:ring-[#ba1a1a]/15"
-                  : "border-slate-300 focus-within:border-[#006591] focus-within:ring-[#006591]/15"
-              }`}
-            >
-              <span className="shrink-0 text-xs font-medium text-slate-500">
-                Đến ngày
-              </span>
-              <input
-                type="date"
-                value={dateTo}
-                onChange={(e) => {
-                  setDateTo(e.target.value);
-                  if (dateErrors.dateTo) {
-                    setDateErrors((prev) => ({ ...prev, dateTo: undefined }));
-                  }
-                }}
-                aria-invalid={Boolean(dateErrors.dateTo)}
-                className="w-full bg-transparent text-sm text-slate-900 focus:outline-none"
-              />
-            </label>
-            {dateErrors.dateTo && (
-              <p className="mt-1 text-xs font-medium text-[#ba1a1a]">
-                {dateErrors.dateTo}
-              </p>
-            )}
-          </div>
-
-          <div className="flex gap-2 md:col-span-4">
-            <button
-              type="submit"
-              className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-[#006591] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#004f73]"
-            >
-              <svg
-                className="h-4 w-4"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="11" cy="11" r="8" />
-                <path d="m21 21-4.3-4.3" />
-              </svg>
-              Tìm kiếm
-            </button>
+                </button>
+              );
+            })}
 
             <button
               type="button"
-              onClick={handleResetFilters}
-              disabled={!hasActiveFilters}
-              className="inline-flex h-11 shrink-0 items-center justify-center rounded-lg border border-[#b91a24] bg-[#b91a24] px-4 text-sm font-medium text-white transition-colors hover:bg-[#96141d] disabled:cursor-not-allowed disabled:border-slate-300 disabled:bg-white disabled:text-slate-400"
+              onClick={() => setQuickFilter("hot")}
+              className={`rounded-full border px-4 py-1.5 text-sm font-medium transition-colors ${
+                quickFilter === "hot"
+                  ? "border-[#b91a24] bg-[#b91a24] text-white"
+                  : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
+              }`}
             >
-              Xóa bộ lọc
+              Hot
             </button>
           </div>
-        </div>
-      </form>
+        </>
+      )}
 
-      {/* Tabs trạng thái */}
-      <div className="mt-6 flex items-center gap-6 overflow-x-auto border-b border-slate-200">
-        {TABS.map((tab) => {
-          const isActive = activeTab === tab.value;
-          return (
-            <button
-              key={tab.value}
-              type="button"
-              onClick={() => setActiveTab(tab.value)}
-              className={`relative inline-flex shrink-0 items-center gap-1.5 pb-3 text-sm font-medium transition-colors ${
-                isActive
-                  ? "text-[#006591]"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              {tab.label}
-              {isActive && (
-                <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-[#006591]" />
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Hàng chip lọc nhanh */}
-      <div className="mt-4 flex flex-wrap items-center gap-2.5">
-        <button
-          type="button"
-          onClick={() => setQuickFilter("all")}
-          className={`inline-flex items-center rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
-            quickFilter === "all"
-              ? "bg-[#006591] text-white shadow-sm"
-              : "border border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
-          }`}
-        >
-          Tất cả
-        </button>
-
-        {categories.map((cat) => {
-          const isSelected = quickFilter === cat.id;
-          return (
-            <button
-              key={cat.id}
-              type="button"
-              onClick={() => setQuickFilter(cat.id)}
-              className={`inline-flex items-center rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
-                isSelected
-                  ? "bg-[#006591] text-white shadow-sm"
-                  : "border border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
-              }`}
-            >
-              {cat.name}
-            </button>
-          );
-        })}
-
-        <button
-          type="button"
-          onClick={() => setQuickFilter("hot")}
-          className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
-            quickFilter === "hot"
-              ? "bg-[#006591] text-white shadow-sm"
-              : "border border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
-          }`}
-        >
-          Hot
-        </button>
-      </div>
-
-      {/* Lưới sản phẩm 4 cột */}
+      {/* Lưới sản phẩm đấu giá */}
       {filteredProducts.length === 0 ? (
-        <div className="mt-8 rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center">
-          <p className="text-base font-semibold text-slate-800">
-            Không tìm thấy sản phẩm đấu giá phù hợp
-          </p>
-          <p className="mt-1 text-sm text-slate-500">
-            Hãy thử thay đổi điều kiện tìm kiếm hoặc bấm &quot;Xóa bộ lọc&quot;.
+        <div className="mt-6 rounded-2xl border border-dashed border-slate-300 bg-white py-14 text-center">
+          <p className="text-sm font-medium text-slate-600">
+            Không tìm thấy sản phẩm đấu giá phù hợp.
           </p>
         </div>
       ) : (
-        <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <div
+          className={`${
+            showFilters ? "mt-6" : "mt-0"
+          } grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4`}
+        >
           {filteredProducts.map((product) => (
             <AuctionCard key={product.id} product={product} />
           ))}
         </div>
       )}
-    </div>
+    </section>
   );
 }

@@ -17,7 +17,7 @@ export const HEADER_TOP_BAR = {
 
 export const HEADER_NAV_ITEMS: readonly HeaderNavItem[] = [
   {
-    label: 'Đấu giá trực tuyến',
+    label: 'Trang chủ',
     href: '/',
     matchPrefixes: ['/auctions'],
   },
