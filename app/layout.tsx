@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Inter } from "next/font/google";
 import { AppProviders } from "@/components/layout/AppProviders";
+import { SiteFooter } from "@/components/layout/footer/SiteFooter";
+import { SiteFooterGate } from "@/components/layout/footer/SiteFooterGate";
 import { SiteHeader } from "@/components/layout/header/SiteHeader";
 import { SiteHeaderGate } from "@/components/layout/header/SiteHeaderGate";
 import "./globals.css";
@@ -29,6 +31,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             </SiteHeaderGate>
           </Suspense>
           {children}
+          <Suspense fallback={null}>
+            <SiteFooterGate>
+              <SiteFooter />
+            </SiteFooterGate>
+          </Suspense>
         </AppProviders>
       </body>
     </html>
