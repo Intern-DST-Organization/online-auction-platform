@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/client';
+import { AUTH_STATE_CHANGED_EVENT } from '@/lib/auth-events';
 import { mapAuthUserToHeaderUser, type HeaderUser } from './header-auth';
 
 interface UseHeaderUserResult {
@@ -54,14 +55,19 @@ export function useHeaderUser(
       }
     }
 
-    supabase.auth
-      .getUser()
-      .then(({ data }) => hydrateUser(data.user))
-      .catch(() => {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-      });
+    function refreshUser() {
+      void supabase.auth
+        .getUser()
+        .then(({ data }) => hydrateUser(data.user))
+        .catch(() => {
+          if (isMounted) {
+            setIsLoading(false);
+          }
+        });
+    }
+
+    refreshUser();
+    window.addEventListener(AUTH_STATE_CHANGED_EVENT, refreshUser);
 
     const {
       data: { subscription },
@@ -71,6 +77,7 @@ export function useHeaderUser(
 
     return () => {
       isMounted = false;
+      window.removeEventListener(AUTH_STATE_CHANGED_EVENT, refreshUser);
       subscription.unsubscribe();
     };
   }, []);
