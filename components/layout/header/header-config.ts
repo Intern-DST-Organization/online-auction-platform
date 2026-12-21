@@ -34,10 +34,6 @@ export const HEADER_NAV_ITEMS: readonly HeaderNavItem[] = [
     label: 'Hướng dẫn',
     href: '/guide',
   },
-  {
-    label: 'Hỗ trợ',
-    href: '/support',
-  },
 ] as const;
 
 export const HEADER_COPY = {
@@ -46,10 +42,16 @@ export const HEADER_COPY = {
   notificationsLabel: 'Thông báo',
   ordersLabel: 'Đơn thắng đấu giá',
   loginLabel: 'Đăng nhập',
-  ctaLabel: 'Đấu giá ngay',
+  registerLabel: 'Đăng ký',
   openMenuLabel: 'Mở menu điều hướng',
   closeMenuLabel: 'Đóng menu điều hướng',
   menuTitle: 'Menu',
+  userMenuLabel: 'Menu tài khoản',
+  profileLabel: 'Hồ sơ cá nhân',
+  myRequestsLabel: 'Yêu cầu đấu giá của tôi',
+  adminLabel: 'Trang quản trị',
+  logoutLabel: 'Đăng xuất',
+  loggingOutLabel: 'Đang đăng xuất...',
 } as const;
 
 export const HEADER_ROUTES = {
@@ -57,5 +59,8 @@ export const HEADER_ROUTES = {
   notifications: '/notifications',
   orders: '/orders',
   login: '/login',
+  register: '/register',
   profile: '/profile',
+  myRequests: '/auction-requests/new',
+  admin: '/admin',
 } as const;
