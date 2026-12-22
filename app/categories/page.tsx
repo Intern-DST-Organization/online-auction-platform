@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { AuctionListSection } from "@/features/auctions/components/AuctionListSection";
 import {
@@ -14,13 +15,14 @@ async function CategoriesContent({
 }: {
   searchParams: Promise<{ category?: string }>;
 }) {
+  await connection();
+
   const [{ category }, products, categories] = await Promise.all([
     searchParams,
     getApprovedAuctionProducts(),
     getCategories(),
   ]);
 
-  
   const matchedCategory = category
     ? categories.find((c) => c.slug === category)
     : undefined;
@@ -29,7 +31,7 @@ async function CategoriesContent({
     ? (matchedCategory?.id ?? "__not_found__")
     : "all";
 
- return (
+  return (
     <AuctionListSection
       key={initialCategoryId}
       products={products}
