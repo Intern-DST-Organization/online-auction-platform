@@ -10,7 +10,56 @@ export type Json =
 
 export interface Database {
   public: {
-    Tables: Record<string, never>;
+    Tables: {
+      profiles: {
+        Row: {
+          id: string;
+          role: string;
+          full_name: string | null;
+          phone: string | null;
+          national_id: string | null;
+          date_of_birth: string | null;
+          address: string | null;
+          is_locked: boolean;
+          locked_until: string | null;
+          lock_reason: string | null;
+          created_at: string;
+          updated_at: string;
+          username: string | null;
+        };
+        Insert: {
+          id: string;
+          role?: string;
+          full_name?: string | null;
+          phone?: string | null;
+          national_id?: string | null;
+          date_of_birth?: string | null;
+          address?: string | null;
+          is_locked?: boolean;
+          locked_until?: string | null;
+          lock_reason?: string | null;
+          created_at?: string;
+          updated_at?: string;
+          username?: string | null;
+        };
+        Update: {
+          id?: string;
+          role?: string;
+          full_name?: string | null;
+          phone?: string | null;
+          national_id?: string | null;
+          date_of_birth?: string | null;
+          address?: string | null;
+          is_locked?: boolean;
+          locked_until?: string | null;
+          lock_reason?: string | null;
+          created_at?: string;
+          updated_at?: string;
+          username?: string | null;
+        };
+        Relationships: [];
+      };
+    };
     Views: Record<string, never>;
     Functions: Record<string, never>;
     Enums: Record<string, never>;

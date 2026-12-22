@@ -4,18 +4,44 @@ import { createClient } from '@/lib/supabase/server';
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get('code');
-  const next = searchParams.get('next') ?? '/';
-  const safeNext = next.startsWith('/') ? next : '/';
+  const message = searchParams.get('message');
+  const rawNext = searchParams.get('next');
+
+  const safeNext =
+    rawNext &&
+    rawNext.startsWith('/') &&
+    !rawNext.startsWith('//') &&
+    !rawNext.startsWith('/\\')
+      ? rawNext
+      : '/';
+
+  const isProfileFlow =
+    safeNext === '/profile' || safeNext.startsWith('/profile?');
 
   if (!code) {
-    return NextResponse.redirect(`${origin}/login?error=missing_oauth_code`);
+    // Trường hợp bật Secure email change: link đầu tiên thường trả về `message` thay vì `code`
+    if (message) {
+      return NextResponse.redirect(
+        `${origin}/profile?notice=${encodeURIComponent(message)}`
+      );
+    }
+
+    return NextResponse.redirect(
+      isProfileFlow
+        ? `${origin}/profile?error=email_confirm_failed`
+        : `${origin}/login?error=missing_oauth_code`
+    );
   }
 
   const supabase = await createClient();
   const { data, error } = await supabase.auth.exchangeCodeForSession(code);
 
   if (error || !data.user) {
-    return NextResponse.redirect(`${origin}/login?error=oauth_failed`);
+    return NextResponse.redirect(
+      isProfileFlow
+        ? `${origin}/profile?error=email_confirm_failed`
+        : `${origin}/login?error=oauth_failed`
+    );
   }
 
   // Kiểm tra trạng thái khóa tài khoản (BR-AUTH-04)
