@@ -4,14 +4,21 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as yup from "yup";
+import { signOutAction, updateProfileAction } from "../actions";
 import {
   profileSchema,
   type ProfileData,
   type ProfileFormValues,
 } from "../validation";
 
+export interface ProfileNotice {
+  type: "success" | "error";
+  text: string;
+}
+
 interface ProfileFormProps {
   initialData: ProfileData;
+  initialNotice?: ProfileNotice | null;
 }
 
 function EyeIcon({ open }: { open: boolean }) {
@@ -30,7 +37,10 @@ function EyeIcon({ open }: { open: boolean }) {
   );
 }
 
-export function ProfileForm({ initialData }: ProfileFormProps) {
+export function ProfileForm({
+  initialData,
+  initialNotice = null,
+}: ProfileFormProps) {
   const router = useRouter();
 
   const [savedValues, setSavedValues] = useState<ProfileFormValues>({
@@ -53,7 +63,8 @@ export function ProfileForm({ initialData }: ProfileFormProps) {
     confirm: false,
   });
   const [showCancelModal, setShowCancelModal] = useState(false);
-  const [notice, setNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [notice, setNotice] = useState<ProfileNotice | null>(initialNotice);
 
   const isDirty = useMemo(
     () => JSON.stringify(values) !== JSON.stringify(savedValues),
@@ -104,30 +115,46 @@ export function ProfileForm({ initialData }: ProfileFormProps) {
       return;
     }
 
-    const emailChanged =
-      values.email.trim().toLowerCase() !== savedValues.email.trim().toLowerCase();
+    setIsSubmitting(true);
+    try {
+      const result = await updateProfileAction(values);
 
-    const nextSaved: ProfileFormValues = {
-      ...values,
-      fullName: values.fullName.trim(),
-      email: values.email.trim(),
-      idCard: values.idCard.trim(),
-      phone: values.phone.trim(),
-      address: values.address.trim(),
-      currentPassword: "",
-      newPassword: "",
-      confirmPassword: "",
-    };
+      if (!result.success) {
+        if (result.fieldErrors) {
+          setErrors(result.fieldErrors);
+        }
+        if (result.error) {
+          setNotice({ type: "error", text: result.error });
+        }
+        return;
+      }
 
-    // Mock lưu thành công ở UI trước khi nối API
-    setSavedValues(nextSaved);
-    setValues(nextSaved);
-    setNotice({
-      type: "success",
-      text: emailChanged
-        ? "Validate hợp lệ! (Bước sau sẽ nối API gửi link xác nhận 24h tới email mới và thông báo về email cũ.)"
-        : "Validate hợp lệ và đã lưu thay đổi (bản preview UI).",
-    });
+      const nextSaved: ProfileFormValues = {
+        ...values,
+        fullName: values.fullName.trim(),
+        email: savedValues.email,
+        idCard: values.idCard.trim(),
+        phone: values.phone.trim(),
+        address: values.address.trim(),
+        currentPassword: "",
+        newPassword: "",
+        confirmPassword: "",
+      };
+
+      setSavedValues(nextSaved);
+      setValues(nextSaved);
+      setNotice({
+        type: "success",
+        text: result.notice ?? "Đã lưu thay đổi thành công.",
+      });
+    } catch {
+      setNotice({
+        type: "error",
+        text: "Có lỗi xảy ra khi kết nối máy chủ. Vui lòng thử lại.",
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -142,16 +169,16 @@ export function ProfileForm({ initialData }: ProfileFormProps) {
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={initialData.avatarUrl}
-                    alt={savedValues.fullName}
+                    alt={savedValues.fullName || initialData.username}
                     className="h-full w-full object-cover"
                   />
                 ) : (
-                  savedValues.fullName.charAt(0).toUpperCase()
+                  (savedValues.fullName || initialData.username).charAt(0).toUpperCase()
                 )}
               </div>
               <div className="min-w-0">
                 <p className="truncate text-sm font-bold text-slate-900">
-                  {savedValues.fullName}
+                  {savedValues.fullName || initialData.username}
                 </p>
                 <p className="text-xs text-slate-500">
                   Thành viên từ {initialData.memberSince}
@@ -193,16 +220,18 @@ export function ProfileForm({ initialData }: ProfileFormProps) {
             </nav>
 
             <div className="mt-5 border-t border-slate-100 pt-4">
-              <button
-                type="button"
-                className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-50"
-              >
-                <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                  <path d="m16 17 5-5-5-5M21 12H9" />
-                </svg>
-                Đăng xuất
-              </button>
+              <form action={signOutAction}>
+                <button
+                  type="submit"
+                  className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-50"
+                >
+                  <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                    <path d="m16 17 5-5-5-5M21 12H9" />
+                  </svg>
+                  Đăng xuất
+                </button>
+              </form>
             </div>
           </div>
         </aside>
@@ -223,6 +252,7 @@ export function ProfileForm({ initialData }: ProfileFormProps) {
 
             {notice && (
               <div
+                role={notice.type === "error" ? "alert" : "status"}
                 className={`mt-5 rounded-xl border px-4 py-3 text-sm ${
                   notice.type === "success"
                     ? "border-emerald-200 bg-emerald-50 text-emerald-800"
@@ -418,15 +448,17 @@ export function ProfileForm({ initialData }: ProfileFormProps) {
               <button
                 type="button"
                 onClick={handleCancel}
-                className="h-10 rounded-xl border border-slate-200 bg-white px-5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+                disabled={isSubmitting}
+                className="h-10 rounded-xl border border-slate-200 bg-white px-5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Hủy
               </button>
               <button
                 type="submit"
-                className="h-10 rounded-xl bg-[#006591] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#004f73]"
+                disabled={isSubmitting}
+                className="h-10 rounded-xl bg-[#006591] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#004f73] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                Cập nhật
+                {isSubmitting ? "Đang lưu..." : "Cập nhật"}
               </button>
             </div>
           </form>

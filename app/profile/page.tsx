@@ -1,21 +1,124 @@
-import { ProfileForm } from "@/features/profile/components/ProfileForm";
+import { Suspense } from "react";
+import { connection } from "next/server";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import {
+  ProfileForm,
+  type ProfileNotice,
+} from "@/features/profile/components/ProfileForm";
 import type { ProfileData } from "@/features/profile/validation";
 
-const MOCK_PROFILE: ProfileData = {
-  username: "nguyenvana_bid",
-  fullName: "Nguyễn Văn A",
-  email: "nguyenvana@example.com",
-  dateOfBirth: "1990-05-15",
-  idCard: "079090012345",
-  phone: "0909123456",
-  address: "123 Nguyễn Huệ, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh",
-  memberSince: "2023",
-};
+type SearchParams = Promise<{
+  [key: string]: string | string[] | undefined;
+}>;
 
-export default function ProfilePage() {
+function getFirstParam(
+  value: string | string[] | undefined
+): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+function buildInitialNotice(
+  errorParam?: string,
+  noticeParam?: string
+): ProfileNotice | null {
+  if (errorParam === "email_confirm_failed") {
+    return {
+      type: "error",
+      text: "Liên kết xác nhận email không hợp lệ hoặc đã hết hạn. Vui lòng thử đổi email lại.",
+    };
+  }
+
+  if (errorParam) {
+    return {
+      type: "error",
+      text: "Không thể hoàn tất xác nhận email. Vui lòng thử lại.",
+    };
+  }
+
+  if (noticeParam) {
+    const lower = noticeParam.toLowerCase();
+    if (lower.includes("other email") || lower.includes("confirm")) {
+      return {
+        type: "success",
+        text: "Đã xác nhận bước 1. Vui lòng kiểm tra hộp thư của địa chỉ email còn lại và bấm link xác nhận để hoàn tất.",
+      };
+    }
+
+    return {
+      type: "success",
+      text: "Đã ghi nhận yêu cầu xác nhận email. Vui lòng kiểm tra hộp thư để hoàn tất.",
+    };
+  }
+
+  return null;
+}
+
+async function ProfileContent({
+  searchParams,
+}: {
+  searchParams: SearchParams;
+}) {
+  await connection();
+
+  const resolvedParams = await searchParams;
+  const initialNotice = buildInitialNotice(
+    getFirstParam(resolvedParams.error),
+    getFirstParam(resolvedParams.notice)
+  );
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect("/login");
+  }
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select(
+      "username, full_name, date_of_birth, national_id, phone, address, created_at"
+    )
+    .eq("id", user.id)
+    .maybeSingle();
+
+  const createdYear = profile?.created_at ?? user.created_at;
+  const memberSince = createdYear
+    ? String(new Date(createdYear).getFullYear())
+    : String(new Date().getFullYear());
+
+  const initialData: ProfileData = {
+    username: profile?.username ?? user.email?.split("@")[0] ?? "user",
+    fullName: profile?.full_name ?? "",
+    email: user.email ?? "",
+    dateOfBirth: profile?.date_of_birth ?? "",
+    idCard: profile?.national_id ?? "",
+    phone: profile?.phone ?? "",
+    address: profile?.address ?? "",
+    memberSince,
+  };
+
+  return <ProfileForm initialData={initialData} initialNotice={initialNotice} />;
+}
+
+export default function ProfilePage({
+  searchParams,
+}: {
+  searchParams: SearchParams;
+}) {
   return (
     <main className="flex-1 bg-[#f9f9f9]">
-      <ProfileForm initialData={MOCK_PROFILE} />
+      <Suspense
+        fallback={
+          <div className="mx-auto w-full max-w-7xl px-4 py-12 text-center text-sm text-slate-500 sm:px-6 lg:px-8">
+            Đang tải thông tin cá nhân...
+          </div>
+        }
+      >
+        <ProfileContent searchParams={searchParams} />
+      </Suspense>
     </main>
   );
 }
