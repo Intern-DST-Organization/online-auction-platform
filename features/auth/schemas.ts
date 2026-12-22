@@ -89,3 +89,18 @@ export const registerSchema = yup.object({
 });
 
 export type RegisterInput = yup.InferType<typeof registerSchema>;
+
+export const forgotPasswordSchema = yup.object({
+  username: yup
+    .string()
+    .trim()
+    .required('Vui lòng nhập tên tài khoản.'),
+  email: yup
+    .string()
+    .trim()
+    .max(255, 'Email tối đa 255 ký tự.')
+    .email('Email không đúng định dạng.')
+    .required('Vui lòng nhập email.'),
+});
+
+export type ForgotPasswordInput = yup.InferType<typeof forgotPasswordSchema>;
