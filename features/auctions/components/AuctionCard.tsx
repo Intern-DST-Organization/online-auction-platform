@@ -24,16 +24,20 @@ function formatRemaining(endTime: string): string {
 }
 
 export function AuctionCard({ product }: AuctionCardProps) {
-  const [timeLeft, setTimeLeft] = useState<string>(() =>
-    formatRemaining(product.endTime)
-  );
+  const [timeLeft, setTimeLeft] = useState<string | null>(null);
 
   useEffect(() => {
-    const timer = setInterval(() => {
+    const updateTime = () => {
       setTimeLeft(formatRemaining(product.endTime));
-    }, 1000);
+    };
 
-    return () => clearInterval(timer);
+    const initTimer = window.setTimeout(updateTime, 0);
+    const timer = window.setInterval(updateTime, 1000);
+
+    return () => {
+      window.clearTimeout(initTimer);
+      window.clearInterval(timer);
+    };
   }, [product.endTime]);
 
   const isEnded = product.status === "ended" || timeLeft === "00:00:00";
@@ -69,7 +73,7 @@ export function AuctionCard({ product }: AuctionCardProps) {
         )}
 
         <span
-          className={`absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums text-white shadow-sm ${
+          className={`absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold text-white ${
             isEnded ? "bg-slate-600" : "bg-[#b91a24]"
           }`}
         >
@@ -86,7 +90,7 @@ export function AuctionCard({ product }: AuctionCardProps) {
             <circle cx="12" cy="12" r="9" />
             <path d="M12 7v5l3 2" />
           </svg>
-          {isEnded ? "Đã kết thúc" : timeLeft}
+          {isEnded ? "Đã kết thúc" : (timeLeft ?? "--:--:--")}
         </span>
       </Link>
 

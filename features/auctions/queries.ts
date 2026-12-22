@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import type {
   AuctionBid,
@@ -55,6 +56,7 @@ export async function getCategories(): Promise<CategoryItem[]> {
 }
 
 export async function getApprovedAuctionProducts(): Promise<AuctionProduct[]> {
+  await connection();
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("products")
@@ -117,6 +119,7 @@ export async function getApprovedAuctionProducts(): Promise<AuctionProduct[]> {
 export async function getAuctionProductById(
   id: string
 ): Promise<AuctionProductDetail | null> {
+  await connection();
   const supabase = await createClient();
 
   const { data: productData, error: productError } = await supabase

@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { AuctionListSection } from "@/features/auctions/components/AuctionListSection";
 import { HomeHeroSection } from "@/features/auctions/components/HomeHeroSection";
@@ -7,6 +8,8 @@ import {
 } from "@/features/auctions/queries";
 
 async function AuctionHomeContent() {
+  await connection();
+
   const [products, categories] = await Promise.all([
     getApprovedAuctionProducts(),
     getCategories(),

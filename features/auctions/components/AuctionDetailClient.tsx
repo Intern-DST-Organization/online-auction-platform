@@ -42,18 +42,23 @@ function shortenUserId(id: string): string {
 export function AuctionDetailClient({ product }: AuctionDetailClientProps) {
   const minValidBid = product.currentPrice + product.bidStep;
 
-  const [timeLeft, setTimeLeft] = useState<string>(() =>
-    formatRemaining(product.endTime)
-  );
+  const [timeLeft, setTimeLeft] = useState<string | null>(null);
   const [bidAmount, setBidAmount] = useState<number>(minValidBid);
   const [bidError, setBidError] = useState<string>("");
   const [bidNotice, setBidNotice] = useState<string>("");
 
   useEffect(() => {
-    const timer = setInterval(() => {
+    const updateTime = () => {
       setTimeLeft(formatRemaining(product.endTime));
-    }, 1000);
-    return () => clearInterval(timer);
+    };
+
+    const initTimer = window.setTimeout(updateTime, 0);
+    const timer = window.setInterval(updateTime, 1000);
+
+    return () => {
+      window.clearTimeout(initTimer);
+      window.clearInterval(timer);
+    };
   }, [product.endTime]);
 
   const isEnded = product.status === "ended" || timeLeft === "00:00:00";
@@ -220,7 +225,7 @@ export function AuctionDetailClient({ product }: AuctionDetailClientProps) {
                     isEnded ? "text-slate-600" : "text-[#b91a24]"
                   }`}
                 >
-                  {isEnded ? "00:00:00" : timeLeft}
+                  {isEnded ? "00:00:00" : (timeLeft ?? "--:--:--")}
                 </span>
               </div>
               <div className="mt-2 grid grid-cols-2 gap-2 border-t border-slate-200 pt-2 text-xs text-slate-500">
