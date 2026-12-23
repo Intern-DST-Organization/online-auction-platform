@@ -1,15 +1,23 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as yup from "yup";
-import { signOutAction, updateProfileAction } from "../actions";
+import { AUTH_STATE_CHANGED_EVENT } from "@/lib/auth-events";
+import {
+  signOutAction,
+  updateAvatarAction,
+  updateProfileAction,
+} from "../actions";
 import {
   profileSchema,
   type ProfileData,
   type ProfileFormValues,
 } from "../validation";
+
+const ALLOWED_AVATAR_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const MAX_AVATAR_SIZE_BYTES = 2 * 1024 * 1024; // 2MB
 
 export interface ProfileNotice {
   type: "success" | "error";
@@ -42,6 +50,7 @@ export function ProfileForm({
   initialNotice = null,
 }: ProfileFormProps) {
   const router = useRouter();
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [savedValues, setSavedValues] = useState<ProfileFormValues>({
     fullName: initialData.fullName,
@@ -64,6 +73,10 @@ export function ProfileForm({
   });
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(
+    initialData.avatarUrl ?? null
+  );
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const [notice, setNotice] = useState<ProfileNotice | null>(initialNotice);
 
   const isDirty = useMemo(
@@ -77,6 +90,64 @@ export function ProfileForm({
       setErrors((prev) => ({ ...prev, [field]: undefined }));
     }
     if (notice) setNotice(null);
+  };
+
+  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setNotice(null);
+
+    if (!ALLOWED_AVATAR_TYPES.includes(file.type)) {
+      setNotice({
+        type: "error",
+        text: "Chỉ hỗ trợ định dạng ảnh JPG, PNG hoặc WebP.",
+      });
+      return;
+    }
+
+    if (file.size > MAX_AVATAR_SIZE_BYTES) {
+      setNotice({
+        type: "error",
+        text: "Kích thước ảnh tối đa là 2MB.",
+      });
+      return;
+    }
+
+    setIsUploadingAvatar(true);
+    try {
+      const formData = new FormData();
+      formData.append("avatar", file);
+
+      const result = await updateAvatarAction(formData);
+      if (!result.success || !result.avatarUrl) {
+        setNotice({
+          type: "error",
+          text: result.error ?? "Không thể cập nhật ảnh đại diện.",
+        });
+        return;
+      }
+
+      setAvatarUrl(result.avatarUrl);
+      window.dispatchEvent(
+        new CustomEvent(AUTH_STATE_CHANGED_EVENT, {
+          detail: { avatarUrl: result.avatarUrl },
+        })
+      );
+      setNotice({
+        type: "success",
+        text: "Đã cập nhật ảnh đại diện thành công.",
+      });
+      router.refresh();
+    } catch {
+      setNotice({
+        type: "error",
+        text: "Có lỗi xảy ra khi tải ảnh lên. Vui lòng thử lại.",
+      });
+    } finally {
+      setIsUploadingAvatar(false);
+    }
   };
 
   const handleCancel = () => {
@@ -164,18 +235,43 @@ export function ProfileForm({
         <aside className="lg:col-span-3">
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-center gap-3 pb-5">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#e6f3f8] text-sm font-bold text-[#006591]">
-                {initialData.avatarUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={initialData.avatarUrl}
-                    alt={savedValues.fullName || initialData.username}
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  (savedValues.fullName || initialData.username).charAt(0).toUpperCase()
-                )}
+              <div className="relative shrink-0">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={isUploadingAvatar}
+                  title="Đổi ảnh đại diện"
+                  className="group relative flex h-12 w-12 items-center justify-center overflow-hidden rounded-full bg-[#e6f3f8] text-sm font-bold text-[#006591] focus:outline-none focus:ring-2 focus:ring-[#006591] focus:ring-offset-2 disabled:cursor-wait"
+                >
+                  {avatarUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={avatarUrl}
+                      alt={savedValues.fullName || initialData.username}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    (savedValues.fullName || initialData.username).charAt(0).toUpperCase()
+                  )}
+                  <span
+                    className={`absolute inset-0 flex items-center justify-center bg-slate-900/45 text-[10px] font-medium text-white transition-opacity ${
+                      isUploadingAvatar
+                        ? "opacity-100"
+                        : "opacity-0 group-hover:opacity-100"
+                    }`}
+                  >
+                    {isUploadingAvatar ? "..." : "Đổi"}
+                  </span>
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={handleAvatarChange}
+                  className="hidden"
+                />
               </div>
+
               <div className="min-w-0">
                 <p className="truncate text-sm font-bold text-slate-900">
                   {savedValues.fullName || initialData.username}
@@ -183,6 +279,14 @@ export function ProfileForm({
                 <p className="text-xs text-slate-500">
                   Thành viên từ {initialData.memberSince}
                 </p>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={isUploadingAvatar}
+                  className="mt-0.5 text-xs font-medium text-[#006591] hover:underline disabled:opacity-50"
+                >
+                  {isUploadingAvatar ? "Đang tải ảnh..." : "Đổi ảnh đại diện"}
+                </button>
               </div>
             </div>
 

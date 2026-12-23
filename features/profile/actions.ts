@@ -4,13 +4,23 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import * as yup from "yup";
 import { createClient } from "@/lib/supabase/server";
+import { uploadImageToCloudinary } from "@/lib/cloudinary";
 import { profileSchema, type ProfileFormValues } from "./validation";
+
+const ALLOWED_AVATAR_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const MAX_AVATAR_SIZE_BYTES = 2 * 1024 * 1024; // 2MB
 
 export interface UpdateProfileResult {
   success: boolean;
   error?: string;
   fieldErrors?: Partial<Record<keyof ProfileFormValues, string>>;
   notice?: string;
+}
+
+export interface UpdateAvatarResult {
+  success: boolean;
+  avatarUrl?: string;
+  error?: string;
 }
 
 export async function updateProfileAction(
@@ -192,6 +202,83 @@ export async function updateProfileAction(
     success: true,
     notice: messages.join(" "),
   };
+}
+
+export async function updateAvatarAction(
+  formData: FormData
+): Promise<UpdateAvatarResult> {
+  const file = formData.get("avatar");
+
+  if (!(file instanceof File) || file.size === 0) {
+    return {
+      success: false,
+      error: "Vui lòng chọn một tệp ảnh.",
+    };
+  }
+
+  if (!ALLOWED_AVATAR_TYPES.includes(file.type)) {
+    return {
+      success: false,
+      error: "Chỉ hỗ trợ định dạng ảnh JPG, PNG hoặc WebP.",
+    };
+  }
+
+  if (file.size > MAX_AVATAR_SIZE_BYTES) {
+    return {
+      success: false,
+      error: "Kích thước ảnh tối đa là 2MB.",
+    };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+    error: userError,
+  } = await supabase.auth.getUser();
+
+  if (userError || !user) {
+    return {
+      success: false,
+      error: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
+    };
+  }
+
+  try {
+    const { secure_url } = await uploadImageToCloudinary(
+      file,
+      "online-auction/avatars",
+      user.id
+    );
+
+    const { error: updateError } = await supabase
+      .from("profiles")
+      .update({
+        avatar_url: secure_url,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", user.id);
+
+    if (updateError) {
+      console.error("Lỗi cập nhật avatar_url:", updateError.message);
+      return {
+        success: false,
+        error: "Không thể lưu ảnh đại diện vào hồ sơ. Vui lòng thử lại.",
+      };
+    }
+
+    revalidatePath("/profile");
+
+    return {
+      success: true,
+      avatarUrl: secure_url,
+    };
+  } catch (err) {
+    console.error("Lỗi tải ảnh lên Cloudinary:", err);
+    return {
+      success: false,
+      error: "Tải ảnh lên Cloudinary thất bại. Vui lòng thử lại.",
+    };
+  }
 }
 
 export async function signOutAction() {

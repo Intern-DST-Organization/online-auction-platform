@@ -13,6 +13,7 @@ export interface HeaderUser {
 interface ProfileSummary {
   full_name: string | null;
   role: string;
+  avatar_url?: string | null;
 }
 
 function getSafeHttpUrl(value: unknown): string | null {
@@ -73,7 +74,9 @@ export function mapAuthUserToHeaderUser(
     profileFullName ?? metaFullName ?? emailPrefix ?? 'Thành viên';
 
   const avatarUrl =
-    getSafeHttpUrl(metadata.avatar_url) ?? getSafeHttpUrl(metadata.picture);
+    getSafeHttpUrl(profile?.avatar_url) ??
+    getSafeHttpUrl(metadata.avatar_url) ??
+    getSafeHttpUrl(metadata.picture);
 
   const role: HeaderUserRole = profile?.role === 'admin' ? 'admin' : 'user';
 
