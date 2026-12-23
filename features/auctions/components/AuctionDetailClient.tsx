@@ -2,8 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import * as yup from "yup";
+import { placeBidAction } from "@/features/bidding/actions";
+import { createPlaceBidSchema } from "@/features/bidding/schemas";
 import { formatVND } from "@/lib/format";
-import type { AuctionProductDetail } from "../types";
+import { createClient } from "@/lib/supabase/client";
+import type { AuctionBid, AuctionProductDetail } from "../types";
 
 interface AuctionDetailClientProps {
   product: AuctionProductDetail;
@@ -40,13 +44,20 @@ function shortenUserId(id: string): string {
 }
 
 export function AuctionDetailClient({ product }: AuctionDetailClientProps) {
-  const minValidBid = product.currentPrice + product.bidStep;
+  const [currentPrice, setCurrentPrice] = useState<number>(product.currentPrice);
+  const [bids, setBids] = useState<AuctionBid[]>(product.bids);
+
+  const minValidBid = currentPrice + product.bidStep;
 
   const [timeLeft, setTimeLeft] = useState<string | null>(null);
-  const [bidAmount, setBidAmount] = useState<number>(minValidBid);
+  const [bidAmountInput, setBidAmountInput] = useState<string>(
+    String(minValidBid)
+  );
   const [bidError, setBidError] = useState<string>("");
   const [bidNotice, setBidNotice] = useState<string>("");
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
+  // Đồng bộ đếm ngược
   useEffect(() => {
     const updateTime = () => {
       setTimeLeft(formatRemaining(product.endTime));
@@ -61,17 +72,72 @@ export function AuctionDetailClient({ product }: AuctionDetailClientProps) {
     };
   }, [product.endTime]);
 
+  // Lắng nghe Supabase Realtime để tự cập nhật giá & bảng lịch sử cho mọi người xem
+  useEffect(() => {
+    const supabase = createClient();
+    const channel = supabase
+      .channel(`auction-${product.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "bids",
+          filter: `product_id=eq.${product.id}`,
+        },
+        (payload) => {
+          const row = payload.new as {
+            id: string;
+            bidder_id: string;
+            bid_amount: number;
+            created_at: string;
+          };
+
+          const newBid: AuctionBid = {
+            id: row.id,
+            bidderId: row.bidder_id,
+            bidAmount: Number(row.bid_amount),
+            createdAt: row.created_at,
+          };
+
+          setBids((prev) => {
+            if (prev.some((b) => b.id === newBid.id)) return prev;
+            return [newBid, ...prev];
+          });
+
+          setCurrentPrice((prev) => {
+            const nextPrice = Math.max(prev, newBid.bidAmount);
+            if (nextPrice > prev) {
+              setBidAmountInput(String(nextPrice + product.bidStep));
+            }
+            return nextPrice;
+          });
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [product.id, product.bidStep]);
+
   const isEnded = product.status === "ended" || timeLeft === "00:00:00";
   const isUpcoming = product.status === "upcoming";
   const canBid = !isEnded && !isUpcoming;
 
+  const numericBidAmount = Number(bidAmountInput);
+
   const handleAdjustBid = (delta: number) => {
     setBidError("");
     setBidNotice("");
-    setBidAmount((prev) => Math.max(minValidBid, prev + delta));
+    const base =
+      Number.isFinite(numericBidAmount) && numericBidAmount > 0
+        ? numericBidAmount
+        : minValidBid;
+    setBidAmountInput(String(Math.max(minValidBid, base + delta)));
   };
 
-  const handleBidSubmit = (e: React.FormEvent) => {
+  const handleBidSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBidError("");
     setBidNotice("");
@@ -81,24 +147,54 @@ export function AuctionDetailClient({ product }: AuctionDetailClientProps) {
       return;
     }
 
-    if (Number.isNaN(bidAmount) || bidAmount < minValidBid) {
-      setBidError(
-        `Giá đặt tối thiểu phải từ ${formatVND(minValidBid)} trở lên.`
-      );
+    // Kiểm tra chỉ cho phép số nguyên dương trước khi đưa vào Yup
+    const rawTrimmed = bidAmountInput.trim();
+    const isDigitsOnly = /^\d+$/.test(rawTrimmed);
+    const parsedAmount = isDigitsOnly ? Number(rawTrimmed) : NaN;
+
+    const schema = createPlaceBidSchema({
+      currentPrice,
+      startingPrice: product.startingPrice,
+      bidStep: product.bidStep,
+    });
+
+    try {
+      await schema.validate({ bidAmount: parsedAmount }, { abortEarly: true });
+    } catch (err) {
+      if (err instanceof yup.ValidationError) {
+        setBidError(err.message);
+      } else {
+        setBidError("Giá đấu giá không hợp lệ.");
+      }
       return;
     }
 
-    if ((bidAmount - product.startingPrice) % product.bidStep !== 0) {
-      setBidError(
-        `Giá đặt phải tăng theo bội số của bước giá ${formatVND(product.bidStep)}.`
-      );
-      return;
-    }
+    // Gọi Server Action (Ajax) ghi vào Supabase qua RPC place_bid()
+    setIsSubmitting(true);
+    try {
+      const res = await placeBidAction(product.id, parsedAmount);
+      if (!res.ok || !res.data) {
+        setBidError(res.error ?? "Đặt giá thất bại. Vui lòng thử lại.");
+        return;
+      }
 
-    // Chưa gọi RPC ghi vào DB do RPC place_bid() đang chờ chốt (DEC-01 / DEC-15)
-    setBidNotice(
-      `Giá đặt ${formatVND(bidAmount)} hợp lệ. Chức năng ghi nhận đặt giá sẽ được kích hoạt khi hoàn tất RPC place_bid().`
-    );
+      const newBid: AuctionBid = {
+        id: res.data.bidId,
+        bidderId: res.data.bidderId,
+        bidAmount: res.data.bidAmount,
+        createdAt: res.data.createdAt,
+      };
+
+      // Cập nhật UI ngay lập tức không reload trang
+      setCurrentPrice(res.data.newCurrentPrice);
+      setBids((prev) =>
+        prev.some((b) => b.id === newBid.id) ? prev : [newBid, ...prev]
+      );
+      setBidAmountInput(String(res.data.newCurrentPrice + product.bidStep));
+      setBidNotice(`Đặt giá ${formatVND(res.data.bidAmount)} thành công!`);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const statusBadge = isEnded
@@ -255,7 +351,7 @@ export function AuctionDetailClient({ product }: AuctionDetailClientProps) {
               <div className="flex items-center justify-between">
                 <span className="text-slate-500">Giá cao nhất hiện tại:</span>
                 <span className="text-xl font-bold tabular-nums text-[#b91a24]">
-                  {formatVND(product.currentPrice)}
+                  {formatVND(currentPrice)}
                 </span>
               </div>
               <div className="flex items-center justify-between">
@@ -267,7 +363,7 @@ export function AuctionDetailClient({ product }: AuctionDetailClientProps) {
               <div className="flex items-center justify-between">
                 <span className="text-slate-500">Số lượt đặt giá:</span>
                 <span className="font-medium tabular-nums text-slate-800">
-                  {product.bidCount} lượt
+                  {bids.length} lượt
                 </span>
               </div>
             </div>
@@ -275,7 +371,7 @@ export function AuctionDetailClient({ product }: AuctionDetailClientProps) {
             {/* Form đặt giá thầu */}
             <form onSubmit={handleBidSubmit} className="mt-4 space-y-3">
               <label className="block text-xs font-medium text-slate-600">
-                Nhập giá đặt của bạn (tối thiểu{" "}
+                Giá đấu giá (tối thiểu{" "}
                 <span className="font-semibold tabular-nums text-slate-900">
                   {formatVND(minValidBid)}
                 </span>
@@ -286,29 +382,33 @@ export function AuctionDetailClient({ product }: AuctionDetailClientProps) {
                 <button
                   type="button"
                   onClick={() => handleAdjustBid(-product.bidStep)}
-                  disabled={!canBid || bidAmount <= minValidBid}
+                  disabled={
+                    !canBid ||
+                    isSubmitting ||
+                    numericBidAmount <= minValidBid
+                  }
                   className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-lg font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                   aria-label="Giảm 1 bước giá"
                 >
                   −
                 </button>
                 <input
-                  type="number"
-                  value={bidAmount}
+                  type="text"
+                  inputMode="numeric"
+                  value={bidAmountInput}
                   onChange={(e) => {
-                    setBidAmount(Number(e.target.value));
+                    setBidAmountInput(e.target.value);
                     setBidError("");
                     setBidNotice("");
                   }}
-                  step={product.bidStep}
-                  min={minValidBid}
-                  disabled={!canBid}
+                  disabled={!canBid || isSubmitting}
+                  placeholder="Nhập giá đấu giá"
                   className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-center text-base font-bold tabular-nums text-slate-900 focus:border-[#006591] focus:outline-none focus:ring-2 focus:ring-[#006591]/15 disabled:bg-slate-100 disabled:text-slate-500"
                 />
                 <button
                   type="button"
                   onClick={() => handleAdjustBid(product.bidStep)}
-                  disabled={!canBid}
+                  disabled={!canBid || isSubmitting}
                   className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-lg font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                   aria-label="Tăng 1 bước giá"
                 >
@@ -322,7 +422,7 @@ export function AuctionDetailClient({ product }: AuctionDetailClientProps) {
                   <button
                     key={multiplier}
                     type="button"
-                    disabled={!canBid}
+                    disabled={!canBid || isSubmitting}
                     onClick={() =>
                       handleAdjustBid(product.bidStep * multiplier)
                     }
@@ -333,26 +433,34 @@ export function AuctionDetailClient({ product }: AuctionDetailClientProps) {
                 ))}
               </div>
 
-              {bidError && (
-                <p className="text-xs font-medium text-[#b91a24]">{bidError}</p>
-              )}
               {bidNotice && (
-                <p className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800">
+                <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
                   {bidNotice}
                 </p>
               )}
 
-              <button
-                type="submit"
-                disabled={!canBid}
-                className="inline-flex h-12 w-full items-center justify-center rounded-xl bg-[#006591] px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#004f73] disabled:cursor-not-allowed disabled:bg-slate-400"
-              >
-                {isEnded
-                  ? "Phiên đấu giá đã kết thúc"
-                  : isUpcoming
-                    ? "Phiên chưa bắt đầu"
-                    : "Đặt giá thầu"}
-              </button>
+              {/* Nút Đặt giá thầu + thông báo lỗi hiển thị cạnh nút */}
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <button
+                  type="submit"
+                  disabled={!canBid || isSubmitting}
+                  className="inline-flex h-12 shrink-0 items-center justify-center rounded-xl bg-[#006591] px-6 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#004f73] disabled:cursor-not-allowed disabled:bg-slate-400"
+                >
+                  {isEnded
+                    ? "Phiên đấu giá đã kết thúc"
+                    : isUpcoming
+                      ? "Phiên chưa bắt đầu"
+                      : isSubmitting
+                        ? "Đang gửi..."
+                        : "Đặt giá thầu"}
+                </button>
+
+                {bidError && (
+                  <p role="alert" className="text-xs font-medium text-[#b91a24]">
+                    {bidError}
+                  </p>
+                )}
+              </div>
             </form>
           </div>
         </div>
@@ -361,10 +469,10 @@ export function AuctionDetailClient({ product }: AuctionDetailClientProps) {
       {/* Lịch sử đấu giá */}
       <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <h2 className="text-base font-semibold text-slate-900">
-          Lịch sử đấu giá ({product.bids.length})
+          Lịch sử đấu giá ({bids.length})
         </h2>
 
-        {product.bids.length === 0 ? (
+        {bids.length === 0 ? (
           <p className="mt-3 text-sm text-slate-500">
             Chưa có lượt đặt giá nào cho sản phẩm này.
           </p>
@@ -380,7 +488,7 @@ export function AuctionDetailClient({ product }: AuctionDetailClientProps) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {product.bids.map((bid, index) => (
+                {bids.map((bid, index) => (
                   <tr key={bid.id}>
                     <td className="py-3 pr-4 tabular-nums text-slate-600">
                       {index + 1}
