@@ -91,9 +91,10 @@ BEGIN
     RAISE EXCEPTION 'Phiên đấu giá đã kết thúc.' USING ERRCODE = '22023';
   END IF;
 
-  SELECT MAX(created_at) INTO v_last_bid_at
-  FROM public.bids
-  WHERE product_id = p_product_id AND bidder_id = v_user_id;
+  -- Thêm alias b. để tránh trùng với cột output created_at
+  SELECT MAX(b.created_at) INTO v_last_bid_at
+  FROM public.bids b
+  WHERE b.product_id = p_product_id AND b.bidder_id = v_user_id;
 
   IF v_last_bid_at IS NOT NULL AND v_now < (v_last_bid_at + INTERVAL '3 seconds') THEN
     RAISE EXCEPTION 'Bạn thao tác quá nhanh. Vui lòng đợi 3 giây giữa các lượt đặt giá.' USING ERRCODE = '42900';
