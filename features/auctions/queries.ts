@@ -13,6 +13,7 @@ interface RawProductRow {
   id: string;
   title: string;
   description: string;
+  image_url: string | null;
   starting_price: number;
   current_price: number;
   bid_step: number;
@@ -65,6 +66,7 @@ export async function getApprovedAuctionProducts(): Promise<AuctionProduct[]> {
       id,
       title,
       description,
+      image_url,
       starting_price,
       current_price,
       bid_step,
@@ -111,7 +113,7 @@ export async function getApprovedAuctionProducts(): Promise<AuctionProduct[]> {
       category: categoryData,
       bidCount,
       status: getAuctionStatus(row.start_time, row.end_time, nowMs),
-      imageUrl: null,
+      imageUrl: row.image_url ?? null,
     };
   });
 }
@@ -130,6 +132,7 @@ export async function getAuctionProductById(
       seller_id,
       title,
       description,
+      image_url,
       starting_price,
       current_price,
       bid_step,
@@ -212,7 +215,7 @@ export async function getAuctionProductById(
     category: categoryData,
     bidCount: bids.length,
     status: getAuctionStatus(row.start_time, row.end_time, Date.now()),
-    imageUrl: null,
+    imageUrl: row.image_url ?? null,
     bids,
     comments,
   };
