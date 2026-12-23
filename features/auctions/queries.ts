@@ -150,10 +150,11 @@ export async function getAuctionProductById(
 
   const [{ data: bidsData }, { data: commentsData }] = await Promise.all([
     supabase
-      .from("bids")
-      .select("id, bidder_id, bid_amount, created_at")
-      .eq("product_id", id)
-      .order("created_at", { ascending: false }),
+  .from("bids")
+  .select("id, bidder_id, bidder_username, bid_amount, created_at")
+  .eq("product_id", id)
+  .order("bid_amount", { ascending: false })
+  .order("created_at", { ascending: false }),
     supabase
       .from("comments")
       .select("id, user_id, content, created_at")
@@ -167,18 +168,20 @@ export async function getAuctionProductById(
     : row.categories;
 
   const bids: AuctionBid[] = (
-    (bidsData as Array<{
-      id: string;
-      bidder_id: string;
-      bid_amount: number;
-      created_at: string;
-    }> | null) ?? []
-  ).map((b) => ({
-    id: b.id,
-    bidderId: b.bidder_id,
-    bidAmount: Number(b.bid_amount),
-    createdAt: b.created_at,
-  }));
+  (bidsData as Array<{
+    id: string;
+    bidder_id: string;
+    bidder_username: string | null;
+    bid_amount: number;
+    created_at: string;
+  }> | null) ?? []
+).map((b) => ({
+  id: b.id,
+  bidderId: b.bidder_id,
+  bidderUsername: b.bidder_username,
+  bidAmount: Number(b.bid_amount),
+  createdAt: b.created_at,
+}));
 
   const comments: AuctionComment[] = (
     (commentsData as Array<{

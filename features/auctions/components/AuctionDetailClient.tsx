@@ -2,11 +2,18 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import * as yup from "yup";
+import { placeBidAction } from "@/features/bidding/actions";
+import { createPlaceBidSchema } from "@/features/bidding/schemas";
 import { formatVND } from "@/lib/format";
-import type { AuctionProductDetail } from "../types";
+import { createClient } from "@/lib/supabase/client";
+import type { AuctionBid, AuctionProductDetail } from "../types";
 
 interface AuctionDetailClientProps {
   product: AuctionProductDetail;
+  currentUserId: string | null;
+  isLocked: boolean;
+  dateOfBirth: string | null;
 }
 
 function formatRemaining(endTime: string): string {
@@ -39,14 +46,76 @@ function shortenUserId(id: string): string {
   return `${id.slice(0, 6)}...${id.slice(-4)}`;
 }
 
-export function AuctionDetailClient({ product }: AuctionDetailClientProps) {
-  const minValidBid = product.currentPrice + product.bidStep;
+function formatBidderName(
+  bid: AuctionBid,
+  currentUserId: string | null
+): string {
+  const raw = (bid.bidderUsername ?? "").trim();
+  const baseName = raw || bid.bidderId.slice(0, 6);
+  if (currentUserId && bid.bidderId === currentUserId) {
+    return baseName;
+  }
+  return `${baseName.slice(0, 3)}***`;
+}
+
+function isAtLeast18(dateOfBirth: string | null): boolean {
+  if (!dateOfBirth) return false;
+  const dob = new Date(dateOfBirth);
+  if (Number.isNaN(dob.getTime())) return false;
+  const today = new Date();
+  const age18 = new Date(
+    today.getFullYear() - 18,
+    today.getMonth(),
+    today.getDate()
+  );
+  return dob <= age18;
+}
+
+function calcMinValidBid(
+  currentPrice: number,
+  startingPrice: number,
+  bidStep: number
+): number {
+  const rawMin = currentPrice + bidStep;
+  const diff = rawMin - startingPrice;
+  const remainder = ((diff % bidStep) + bidStep) % bidStep;
+  return remainder === 0 ? rawMin : rawMin + (bidStep - remainder);
+}
+
+function sortBidsDesc(list: AuctionBid[]): AuctionBid[] {
+  return [...list].sort((a, b) => {
+    if (b.bidAmount !== a.bidAmount) return b.bidAmount - a.bidAmount;
+    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+  });
+}
+
+export function AuctionDetailClient({
+  product,
+  currentUserId,
+  isLocked,
+  dateOfBirth,
+}: AuctionDetailClientProps) {
+  const [currentPrice, setCurrentPrice] = useState<number>(product.currentPrice);
+  const [bids, setBids] = useState<AuctionBid[]>(() =>
+    sortBidsDesc(product.bids)
+  );
+
+  const minValidBid = calcMinValidBid(
+    currentPrice,
+    product.startingPrice,
+    product.bidStep
+  );
 
   const [timeLeft, setTimeLeft] = useState<string | null>(null);
-  const [bidAmount, setBidAmount] = useState<number>(minValidBid);
+  const [bidAmountInput, setBidAmountInput] = useState<string>(
+    String(minValidBid)
+  );
   const [bidError, setBidError] = useState<string>("");
   const [bidNotice, setBidNotice] = useState<string>("");
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [cooldownSeconds, setCooldownSeconds] = useState<number>(0);
 
+  // Đồng hồ đếm ngược phiên đấu giá
   useEffect(() => {
     const updateTime = () => {
       setTimeLeft(formatRemaining(product.endTime));
@@ -61,44 +130,174 @@ export function AuctionDetailClient({ product }: AuctionDetailClientProps) {
     };
   }, [product.endTime]);
 
+  // Đếm ngược cooldown 3 giây sau mỗi lượt đặt giá
+  useEffect(() => {
+    if (cooldownSeconds <= 0) return;
+    const t = window.setTimeout(() => {
+      setCooldownSeconds((s) => Math.max(0, s - 1));
+    }, 1000);
+    return () => window.clearTimeout(t);
+  }, [cooldownSeconds]);
+
+  // Lắng nghe Supabase Realtime để tự cập nhật giá & bảng lịch sử cho mọi người xem
+  useEffect(() => {
+    const supabase = createClient();
+    const channel = supabase
+      .channel(`auction-${product.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "bids",
+          filter: `product_id=eq.${product.id}`,
+        },
+        (payload) => {
+          const row = payload.new as {
+            id: string;
+            bidder_id: string;
+            bidder_username: string | null;
+            bid_amount: number;
+            created_at: string;
+          };
+
+          const newBid: AuctionBid = {
+            id: row.id,
+            bidderId: row.bidder_id,
+            bidderUsername: row.bidder_username ?? null,
+            bidAmount: Number(row.bid_amount),
+            createdAt: row.created_at,
+          };
+
+          setBids((prev) => {
+            if (prev.some((b) => b.id === newBid.id)) return prev;
+            return sortBidsDesc([newBid, ...prev]);
+          });
+
+          setCurrentPrice((prev) => {
+            const nextPrice = Math.max(prev, newBid.bidAmount);
+            if (nextPrice > prev) {
+              const nextMin = calcMinValidBid(
+                nextPrice,
+                product.startingPrice,
+                product.bidStep
+              );
+              setBidAmountInput(String(nextMin));
+            }
+            return nextPrice;
+          });
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [product.id, product.startingPrice, product.bidStep]);
+
   const isEnded = product.status === "ended" || timeLeft === "00:00:00";
   const isUpcoming = product.status === "upcoming";
-  const canBid = !isEnded && !isUpcoming;
+
+  // Kiểm tra 5 điều kiện tham gia đấu giá
+  const eligibilityError = (() => {
+    if (!currentUserId) return "Vui lòng đăng nhập để tham gia đặt giá.";
+    if (isLocked) return "Tài khoản của bạn đang bị khóa, không thể đặt giá.";
+    if (currentUserId === product.sellerId)
+      return "Bạn không thể tự đặt giá sản phẩm của chính mình.";
+    if (isUpcoming) return "Phiên đấu giá chưa bắt đầu.";
+    if (isEnded) return "Phiên đấu giá đã kết thúc.";
+    if (!isAtLeast18(dateOfBirth))
+      return "Bạn cần đủ 18 tuổi (cập nhật đúng ngày sinh) để đặt giá.";
+    return "";
+  })();
+
+  const canInteractInput = !eligibilityError && !isSubmitting;
+  const canSubmitBid = canInteractInput && cooldownSeconds === 0;
+
+  const numericBidAmount = Number(bidAmountInput);
 
   const handleAdjustBid = (delta: number) => {
     setBidError("");
     setBidNotice("");
-    setBidAmount((prev) => Math.max(minValidBid, prev + delta));
+    const base =
+      Number.isFinite(numericBidAmount) && numericBidAmount > 0
+        ? numericBidAmount
+        : minValidBid;
+    setBidAmountInput(String(Math.max(minValidBid, base + delta)));
   };
 
-  const handleBidSubmit = (e: React.FormEvent) => {
+  const handleBidSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBidError("");
     setBidNotice("");
 
-    if (!canBid) {
-      setBidError("Phiên đấu giá hiện không mở để đặt giá.");
+    if (eligibilityError) {
+      setBidError(eligibilityError);
       return;
     }
 
-    if (Number.isNaN(bidAmount) || bidAmount < minValidBid) {
+    if (cooldownSeconds > 0) {
       setBidError(
-        `Giá đặt tối thiểu phải từ ${formatVND(minValidBid)} trở lên.`
+        `Bạn thao tác quá nhanh. Vui lòng đợi ${cooldownSeconds} giây.`
       );
       return;
     }
 
-    if ((bidAmount - product.startingPrice) % product.bidStep !== 0) {
-      setBidError(
-        `Giá đặt phải tăng theo bội số của bước giá ${formatVND(product.bidStep)}.`
-      );
+    // Kiểm tra chỉ cho phép số nguyên dương trước khi đưa vào Yup
+    const rawTrimmed = bidAmountInput.trim();
+    const isDigitsOnly = /^\d+$/.test(rawTrimmed);
+    const parsedAmount = isDigitsOnly ? Number(rawTrimmed) : NaN;
+
+    const schema = createPlaceBidSchema({
+      currentPrice,
+      startingPrice: product.startingPrice,
+      bidStep: product.bidStep,
+    });
+
+    try {
+      await schema.validate({ bidAmount: parsedAmount }, { abortEarly: true });
+    } catch (err) {
+      if (err instanceof yup.ValidationError) {
+        setBidError(err.message);
+      } else {
+        setBidError("Giá đấu giá không hợp lệ.");
+      }
       return;
     }
 
-    // Chưa gọi RPC ghi vào DB do RPC place_bid() đang chờ chốt (DEC-01 / DEC-15)
-    setBidNotice(
-      `Giá đặt ${formatVND(bidAmount)} hợp lệ. Chức năng ghi nhận đặt giá sẽ được kích hoạt khi hoàn tất RPC place_bid().`
-    );
+    setIsSubmitting(true);
+    try {
+      const res = await placeBidAction(product.id, parsedAmount);
+      if (!res.ok || !res.data) {
+        setBidError(res.error ?? "Đặt giá thất bại. Vui lòng thử lại.");
+        return;
+      }
+
+      const newBid: AuctionBid = {
+        id: res.data.bidId,
+        bidderId: res.data.bidderId,
+        bidderUsername: res.data.bidderUsername,
+        bidAmount: res.data.bidAmount,
+        createdAt: res.data.createdAt,
+      };
+
+      setCurrentPrice(res.data.newCurrentPrice);
+      setBids((prev) =>
+        prev.some((b) => b.id === newBid.id)
+          ? prev
+          : sortBidsDesc([newBid, ...prev])
+      );
+      const nextMin = calcMinValidBid(
+        res.data.newCurrentPrice,
+        product.startingPrice,
+        product.bidStep
+      );
+      setBidAmountInput(String(nextMin));
+      setBidNotice(`Đặt giá ${formatVND(res.data.bidAmount)} thành công!`);
+      setCooldownSeconds(3);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const statusBadge = isEnded
@@ -178,7 +377,6 @@ export function AuctionDetailClient({ product }: AuctionDetailClientProps) {
             </div>
           </div>
 
-          {/* Thông tin nhận hàng & Vận chuyển */}
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <h2 className="text-base font-semibold text-slate-900">
               Thông tin nhận hàng &amp; Vận chuyển
@@ -187,13 +385,12 @@ export function AuctionDetailClient({ product }: AuctionDetailClientProps) {
               <li>• Giao hàng toàn quốc, đóng gói bảo vệ sản phẩm kỹ lưỡng.</li>
               <li>• Cam kết sản phẩm đúng mô tả từ người bán đã xác thực.</li>
               <li>
-                • Người thắng đấu giá hoàn tất thanh toán theo hướng dẫn của hệ
-                thống sau khi phiên kết thúc.
+                • Người thắng đấu giá hoàn tất thanh toán trong vòng 24 giờ sau
+                khi phiên kết thúc.
               </li>
             </ul>
           </section>
 
-          {/* Mô tả chi tiết sản phẩm */}
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <h2 className="text-base font-semibold text-slate-900">
               Thông tin chi tiết sản phẩm
@@ -255,7 +452,7 @@ export function AuctionDetailClient({ product }: AuctionDetailClientProps) {
               <div className="flex items-center justify-between">
                 <span className="text-slate-500">Giá cao nhất hiện tại:</span>
                 <span className="text-xl font-bold tabular-nums text-[#b91a24]">
-                  {formatVND(product.currentPrice)}
+                  {formatVND(currentPrice)}
                 </span>
               </div>
               <div className="flex items-center justify-between">
@@ -267,7 +464,7 @@ export function AuctionDetailClient({ product }: AuctionDetailClientProps) {
               <div className="flex items-center justify-between">
                 <span className="text-slate-500">Số lượt đặt giá:</span>
                 <span className="font-medium tabular-nums text-slate-800">
-                  {product.bidCount} lượt
+                  {bids.length} lượt
                 </span>
               </div>
             </div>
@@ -275,7 +472,7 @@ export function AuctionDetailClient({ product }: AuctionDetailClientProps) {
             {/* Form đặt giá thầu */}
             <form onSubmit={handleBidSubmit} className="mt-4 space-y-3">
               <label className="block text-xs font-medium text-slate-600">
-                Nhập giá đặt của bạn (tối thiểu{" "}
+                Giá đấu giá (tối thiểu{" "}
                 <span className="font-semibold tabular-nums text-slate-900">
                   {formatVND(minValidBid)}
                 </span>
@@ -286,29 +483,31 @@ export function AuctionDetailClient({ product }: AuctionDetailClientProps) {
                 <button
                   type="button"
                   onClick={() => handleAdjustBid(-product.bidStep)}
-                  disabled={!canBid || bidAmount <= minValidBid}
+                  disabled={
+                    !canInteractInput || numericBidAmount <= minValidBid
+                  }
                   className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-lg font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                   aria-label="Giảm 1 bước giá"
                 >
                   −
                 </button>
                 <input
-                  type="number"
-                  value={bidAmount}
+                  type="text"
+                  inputMode="numeric"
+                  value={bidAmountInput}
                   onChange={(e) => {
-                    setBidAmount(Number(e.target.value));
+                    setBidAmountInput(e.target.value);
                     setBidError("");
                     setBidNotice("");
                   }}
-                  step={product.bidStep}
-                  min={minValidBid}
-                  disabled={!canBid}
+                  disabled={!canInteractInput}
+                  placeholder="Nhập giá đấu giá"
                   className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-center text-base font-bold tabular-nums text-slate-900 focus:border-[#006591] focus:outline-none focus:ring-2 focus:ring-[#006591]/15 disabled:bg-slate-100 disabled:text-slate-500"
                 />
                 <button
                   type="button"
                   onClick={() => handleAdjustBid(product.bidStep)}
-                  disabled={!canBid}
+                  disabled={!canInteractInput}
                   className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-lg font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                   aria-label="Tăng 1 bước giá"
                 >
@@ -322,7 +521,7 @@ export function AuctionDetailClient({ product }: AuctionDetailClientProps) {
                   <button
                     key={multiplier}
                     type="button"
-                    disabled={!canBid}
+                    disabled={!canInteractInput}
                     onClick={() =>
                       handleAdjustBid(product.bidStep * multiplier)
                     }
@@ -333,26 +532,32 @@ export function AuctionDetailClient({ product }: AuctionDetailClientProps) {
                 ))}
               </div>
 
-              {bidError && (
-                <p className="text-xs font-medium text-[#b91a24]">{bidError}</p>
-              )}
               {bidNotice && (
-                <p className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800">
+                <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
                   {bidNotice}
                 </p>
               )}
 
-              <button
-                type="submit"
-                disabled={!canBid}
-                className="inline-flex h-12 w-full items-center justify-center rounded-xl bg-[#006591] px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#004f73] disabled:cursor-not-allowed disabled:bg-slate-400"
-              >
-                {isEnded
-                  ? "Phiên đấu giá đã kết thúc"
-                  : isUpcoming
-                    ? "Phiên chưa bắt đầu"
-                    : "Đặt giá thầu"}
-              </button>
+              {/* Nút Đặt giá thầu + thông báo lỗi hiển thị cạnh nút */}
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <button
+                  type="submit"
+                  disabled={!canSubmitBid}
+                  className="inline-flex h-12 shrink-0 items-center justify-center rounded-xl bg-[#006591] px-6 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#004f73] disabled:cursor-not-allowed disabled:bg-slate-400"
+                >
+                  {isSubmitting
+                    ? "Đang gửi..."
+                    : cooldownSeconds > 0
+                      ? `Vui lòng đợi (${cooldownSeconds}s)`
+                      : "Đặt giá thầu"}
+                </button>
+
+                {(eligibilityError || bidError) && (
+                  <p role="alert" className="text-xs font-medium text-[#b91a24]">
+                    {bidError || eligibilityError}
+                  </p>
+                )}
+              </div>
             </form>
           </div>
         </div>
@@ -361,10 +566,10 @@ export function AuctionDetailClient({ product }: AuctionDetailClientProps) {
       {/* Lịch sử đấu giá */}
       <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <h2 className="text-base font-semibold text-slate-900">
-          Lịch sử đấu giá ({product.bids.length})
+          Lịch sử đấu giá ({bids.length})
         </h2>
 
-        {product.bids.length === 0 ? (
+        {bids.length === 0 ? (
           <p className="mt-3 text-sm text-slate-500">
             Chưa có lượt đặt giá nào cho sản phẩm này.
           </p>
@@ -380,13 +585,13 @@ export function AuctionDetailClient({ product }: AuctionDetailClientProps) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {product.bids.map((bid, index) => (
+                {bids.map((bid, index) => (
                   <tr key={bid.id}>
                     <td className="py-3 pr-4 tabular-nums text-slate-600">
                       {index + 1}
                     </td>
                     <td className="py-3 pr-4 font-medium text-slate-800">
-                      {shortenUserId(bid.bidderId)}
+                      {formatBidderName(bid, currentUserId)}
                     </td>
                     <td className="py-3 pr-4 font-bold tabular-nums text-[#b91a24]">
                       {formatVND(bid.bidAmount)}
