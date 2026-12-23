@@ -79,7 +79,7 @@ async function ProfileContent({
   const { data: profile } = await supabase
     .from("profiles")
     .select(
-      "username, full_name, date_of_birth, national_id, phone, address, created_at"
+      "username, full_name, date_of_birth, national_id, phone, address, avatar_url, created_at"
     )
     .eq("id", user.id)
     .maybeSingle();
@@ -97,6 +97,7 @@ async function ProfileContent({
     idCard: profile?.national_id ?? "",
     phone: profile?.phone ?? "",
     address: profile?.address ?? "",
+    avatarUrl: profile?.avatar_url ?? undefined,
     memberSince,
   };
 

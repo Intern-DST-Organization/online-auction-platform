@@ -20,6 +20,7 @@ export interface Database {
           national_id: string | null;
           date_of_birth: string | null;
           address: string | null;
+          avatar_url: string | null;
           is_locked: boolean;
           locked_until: string | null;
           lock_reason: string | null;
@@ -35,6 +36,7 @@ export interface Database {
           national_id?: string | null;
           date_of_birth?: string | null;
           address?: string | null;
+          avatar_url?: string | null;
           is_locked?: boolean;
           locked_until?: string | null;
           lock_reason?: string | null;
@@ -50,6 +52,7 @@ export interface Database {
           national_id?: string | null;
           date_of_birth?: string | null;
           address?: string | null;
+          avatar_url?: string | null;
           is_locked?: boolean;
           locked_until?: string | null;
           lock_reason?: string | null;
