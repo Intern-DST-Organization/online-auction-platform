@@ -5,9 +5,11 @@ import { createClient } from '@/lib/supabase/server';
 import type { ActionResult } from '@/types/common';
 import {
   adminLoginSchema,
+  forgotPasswordSchema,
   registerSchema,
   userLoginSchema,
   type AdminLoginInput,
+  type ForgotPasswordInput,
   type RegisterInput,
   type UserLoginInput,
 } from './schemas';
@@ -276,5 +278,59 @@ export async function registerUserAction(
   return {
     success: true,
     data: { redirectTo: '/login' },
+  };
+}
+
+export async function forgotPasswordAction(
+  payload: ForgotPasswordInput,
+): Promise<ActionResult<{ message: string }>> {
+  let validatedData: ForgotPasswordInput;
+  try {
+    validatedData = await forgotPasswordSchema.validate(payload, {
+      abortEarly: false,
+    });
+  } catch (err) {
+    if (err instanceof yup.ValidationError) {
+      const fieldErrors: Record<string, string[]> = {};
+      for (const issue of err.inner) {
+        const key = issue.path ?? 'form';
+        fieldErrors[key] = [...(fieldErrors[key] ?? []), issue.message];
+      }
+      return {
+        success: false,
+        error: 'Vui lòng kiểm tra lại thông tin khôi phục mật khẩu.',
+        fieldErrors,
+      };
+    }
+    return {
+      success: false,
+      error: 'Dữ liệu khôi phục mật khẩu không hợp lệ.',
+    };
+  }
+
+  const supabase = await createClient();
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000';
+
+  // BR-AUTH-06: Gửi link đặt lại mật khẩu qua Supabase Auth
+  const { error } = await supabase.auth.resetPasswordForEmail(
+    validatedData.email,
+    {
+      redirectTo: `${appUrl}/auth/callback?next=/reset-password`,
+    },
+  );
+
+  if (error) {
+    return {
+      success: false,
+      error: 'Không thể gửi email khôi phục mật khẩu. Vui lòng thử lại sau.',
+    };
+  }
+
+  return {
+    success: true,
+    data: {
+      message:
+        'Nếu email tồn tại trong hệ thống, hướng dẫn khôi phục mật khẩu đã được gửi tới hộp thư của bạn.',
+    },
   };
 }
