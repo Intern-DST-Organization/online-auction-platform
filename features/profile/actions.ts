@@ -267,7 +267,7 @@ export async function updateAvatarAction(
     }
 
     revalidatePath("/profile");
-
+    revalidatePath("/", "layout");
     return {
       success: true,
       avatarUrl: secure_url,

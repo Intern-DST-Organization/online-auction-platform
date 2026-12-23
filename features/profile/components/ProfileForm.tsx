@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as yup from "yup";
@@ -76,13 +76,26 @@ export function ProfileForm({
   const [avatarUrl, setAvatarUrl] = useState<string | null>(
     initialData.avatarUrl ?? null
   );
-  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+  const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
+  const [avatarPreviewUrl, setAvatarPreviewUrl] = useState<string | null>(null);
   const [notice, setNotice] = useState<ProfileNotice | null>(initialNotice);
 
-  const isDirty = useMemo(
+  // Giải phóng URL tạm khi đổi ảnh khác, bỏ chọn hoặc unmount
+  useEffect(() => {
+    return () => {
+      if (avatarPreviewUrl) {
+        URL.revokeObjectURL(avatarPreviewUrl);
+      }
+    };
+  }, [avatarPreviewUrl]);
+
+  const hasFormChanges = useMemo(
     () => JSON.stringify(values) !== JSON.stringify(savedValues),
     [values, savedValues]
   );
+
+  const isDirty = hasFormChanges || pendingAvatarFile !== null;
+  const displayedAvatarUrl = avatarPreviewUrl ?? avatarUrl;
 
   const handleChange = (field: keyof ProfileFormValues, value: string) => {
     setValues((prev) => ({ ...prev, [field]: value }));
@@ -92,7 +105,12 @@ export function ProfileForm({
     if (notice) setNotice(null);
   };
 
-  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const clearPendingAvatar = () => {
+    setPendingAvatarFile(null);
+    setAvatarPreviewUrl(null);
+  };
+
+  const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
@@ -115,39 +133,9 @@ export function ProfileForm({
       return;
     }
 
-    setIsUploadingAvatar(true);
-    try {
-      const formData = new FormData();
-      formData.append("avatar", file);
-
-      const result = await updateAvatarAction(formData);
-      if (!result.success || !result.avatarUrl) {
-        setNotice({
-          type: "error",
-          text: result.error ?? "Không thể cập nhật ảnh đại diện.",
-        });
-        return;
-      }
-
-      setAvatarUrl(result.avatarUrl);
-      window.dispatchEvent(
-        new CustomEvent(AUTH_STATE_CHANGED_EVENT, {
-          detail: { avatarUrl: result.avatarUrl },
-        })
-      );
-      setNotice({
-        type: "success",
-        text: "Đã cập nhật ảnh đại diện thành công.",
-      });
-      router.refresh();
-    } catch {
-      setNotice({
-        type: "error",
-        text: "Có lỗi xảy ra khi tải ảnh lên. Vui lòng thử lại.",
-      });
-    } finally {
-      setIsUploadingAvatar(false);
-    }
+    const previewUrl = URL.createObjectURL(file);
+    setPendingAvatarFile(file);
+    setAvatarPreviewUrl(previewUrl);
   };
 
   const handleCancel = () => {
@@ -161,6 +149,7 @@ export function ProfileForm({
   const handleDiscardChanges = () => {
     setShowCancelModal(false);
     setValues(savedValues);
+    clearPendingAvatar();
     setErrors({});
     router.back();
   };
@@ -169,54 +158,99 @@ export function ProfileForm({
     e.preventDefault();
     setNotice(null);
 
-    try {
-      await profileSchema.validate(values, { abortEarly: false });
-      setErrors({});
-    } catch (err) {
-      if (err instanceof yup.ValidationError) {
-        const fieldErrors: Partial<Record<keyof ProfileFormValues, string>> = {};
-        err.inner.forEach((item) => {
-          const path = item.path as keyof ProfileFormValues | undefined;
-          if (path && !fieldErrors[path]) {
-            fieldErrors[path] = item.message;
-          }
-        });
-        setErrors(fieldErrors);
-      }
+    if (!isDirty) {
+      setNotice({
+        type: "success",
+        text: "Không có thay đổi nào cần lưu.",
+      });
       return;
+    }
+
+    // Validate form nếu có thay đổi thông tin chữ
+    if (hasFormChanges) {
+      try {
+        await profileSchema.validate(values, { abortEarly: false });
+        setErrors({});
+      } catch (err) {
+        if (err instanceof yup.ValidationError) {
+          const fieldErrors: Partial<Record<keyof ProfileFormValues, string>> = {};
+          err.inner.forEach((item) => {
+            const path = item.path as keyof ProfileFormValues | undefined;
+            if (path && !fieldErrors[path]) {
+              fieldErrors[path] = item.message;
+            }
+          });
+          setErrors(fieldErrors);
+        }
+        return;
+      }
     }
 
     setIsSubmitting(true);
     try {
-      const result = await updateProfileAction(values);
+      const successMessages: string[] = [];
 
-      if (!result.success) {
-        if (result.fieldErrors) {
-          setErrors(result.fieldErrors);
+      // 1. Lưu thông tin cá nhân nếu có thay đổi
+      if (hasFormChanges) {
+        const result = await updateProfileAction(values);
+
+        if (!result.success) {
+          if (result.fieldErrors) {
+            setErrors(result.fieldErrors);
+          }
+          if (result.error) {
+            setNotice({ type: "error", text: result.error });
+          }
+          return;
         }
-        if (result.error) {
-          setNotice({ type: "error", text: result.error });
-        }
-        return;
+
+        const nextSaved: ProfileFormValues = {
+          ...values,
+          fullName: values.fullName.trim(),
+          email: savedValues.email,
+          idCard: values.idCard.trim(),
+          phone: values.phone.trim(),
+          address: values.address.trim(),
+          currentPassword: "",
+          newPassword: "",
+          confirmPassword: "",
+        };
+
+        setSavedValues(nextSaved);
+        setValues(nextSaved);
+        successMessages.push(result.notice ?? "Đã lưu thông tin cá nhân.");
       }
 
-      const nextSaved: ProfileFormValues = {
-        ...values,
-        fullName: values.fullName.trim(),
-        email: savedValues.email,
-        idCard: values.idCard.trim(),
-        phone: values.phone.trim(),
-        address: values.address.trim(),
-        currentPassword: "",
-        newPassword: "",
-        confirmPassword: "",
-      };
+      // 2. Upload ảnh đại diện lên Cloudinary khi bấm Cập nhật
+      if (pendingAvatarFile) {
+        const formData = new FormData();
+        formData.append("avatar", pendingAvatarFile);
 
-      setSavedValues(nextSaved);
-      setValues(nextSaved);
+        const avatarResult = await updateAvatarAction(formData);
+        if (!avatarResult.success || !avatarResult.avatarUrl) {
+          setNotice({
+            type: "error",
+            text:
+              avatarResult.error ??
+              "Không thể cập nhật ảnh đại diện. Vui lòng thử lại.",
+          });
+          return;
+        }
+
+        setAvatarUrl(avatarResult.avatarUrl);
+        clearPendingAvatar();
+        window.dispatchEvent(
+          new CustomEvent(AUTH_STATE_CHANGED_EVENT, {
+            detail: { avatarUrl: avatarResult.avatarUrl },
+          })
+        );
+        successMessages.push("Đã cập nhật ảnh đại diện thành công.");
+        router.refresh();
+      }
+
       setNotice({
         type: "success",
-        text: result.notice ?? "Đã lưu thay đổi thành công.",
+        text: successMessages.join(" "),
       });
     } catch {
       setNotice({
@@ -239,14 +273,14 @@ export function ProfileForm({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  disabled={isUploadingAvatar}
+                  disabled={isSubmitting}
                   title="Đổi ảnh đại diện"
                   className="group relative flex h-12 w-12 items-center justify-center overflow-hidden rounded-full bg-[#e6f3f8] text-sm font-bold text-[#006591] focus:outline-none focus:ring-2 focus:ring-[#006591] focus:ring-offset-2 disabled:cursor-wait"
                 >
-                  {avatarUrl ? (
+                  {displayedAvatarUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={avatarUrl}
+                      src={displayedAvatarUrl}
                       alt={savedValues.fullName || initialData.username}
                       className="h-full w-full object-cover"
                     />
@@ -255,12 +289,12 @@ export function ProfileForm({
                   )}
                   <span
                     className={`absolute inset-0 flex items-center justify-center bg-slate-900/45 text-[10px] font-medium text-white transition-opacity ${
-                      isUploadingAvatar
+                      isSubmitting
                         ? "opacity-100"
                         : "opacity-0 group-hover:opacity-100"
                     }`}
                   >
-                    {isUploadingAvatar ? "..." : "Đổi"}
+                    {isSubmitting && pendingAvatarFile ? "..." : "Đổi"}
                   </span>
                 </button>
                 <input
@@ -279,14 +313,31 @@ export function ProfileForm({
                 <p className="text-xs text-slate-500">
                   Thành viên từ {initialData.memberSince}
                 </p>
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={isUploadingAvatar}
-                  className="mt-0.5 text-xs font-medium text-[#006591] hover:underline disabled:opacity-50"
-                >
-                  {isUploadingAvatar ? "Đang tải ảnh..." : "Đổi ảnh đại diện"}
-                </button>
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={isSubmitting}
+                    className="text-xs font-medium text-[#006591] hover:underline disabled:opacity-50"
+                  >
+                    {pendingAvatarFile ? "Chọn ảnh khác" : "Đổi ảnh đại diện"}
+                  </button>
+                  {pendingAvatarFile && (
+                    <button
+                      type="button"
+                      onClick={clearPendingAvatar}
+                      disabled={isSubmitting}
+                      className="text-xs font-medium text-red-600 hover:underline disabled:opacity-50"
+                    >
+                      Bỏ chọn
+                    </button>
+                  )}
+                </div>
+                {pendingAvatarFile && (
+                  <p className="mt-1 text-[11px] font-medium text-amber-600">
+                   
+                  </p>
+                )}
               </div>
             </div>
 
