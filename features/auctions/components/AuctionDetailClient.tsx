@@ -47,7 +47,11 @@ export function AuctionDetailClient({ product }: AuctionDetailClientProps) {
   const [currentPrice, setCurrentPrice] = useState<number>(product.currentPrice);
   const [bids, setBids] = useState<AuctionBid[]>(product.bids);
 
-  const minValidBid = currentPrice + product.bidStep;
+  const rawMin = currentPrice + product.bidStep;
+const diff = rawMin - product.startingPrice;
+const remainder = ((diff % product.bidStep) + product.bidStep) % product.bidStep;
+const minValidBid =
+  remainder === 0 ? rawMin : rawMin + (product.bidStep - remainder);
 
   const [timeLeft, setTimeLeft] = useState<string | null>(null);
   const [bidAmountInput, setBidAmountInput] = useState<string>(
