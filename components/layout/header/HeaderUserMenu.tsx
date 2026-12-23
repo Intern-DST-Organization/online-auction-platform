@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'react-toastify';
+import { ADMIN_BASE_PATH } from '@/lib/admin-path';
 import {
   ChevronDownIcon,
   GavelIcon,
@@ -167,7 +168,7 @@ export function HeaderUserMenu({ user, onSignOut }: HeaderUserMenuProps) {
               <UserIcon className="h-4 w-4 shrink-0" />
               <span>{HEADER_COPY.profileLabel}</span>
             </Link>
-            
+
             <Link
               href={HEADER_ROUTES.myRequests}
               role="menuitem"
@@ -180,7 +181,7 @@ export function HeaderUserMenu({ user, onSignOut }: HeaderUserMenuProps) {
 
             {user.role === 'admin' ? (
               <Link
-                href={HEADER_ROUTES.admin}
+                href={`${ADMIN_BASE_PATH}/members`}
                 role="menuitem"
                 onClick={() => setIsOpen(false)}
                 className="flex items-center gap-2.5 px-4 py-2 text-sm text-on-surface-variant transition-colors hover:bg-surface-low hover:text-primary"

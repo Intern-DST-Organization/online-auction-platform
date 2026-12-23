@@ -27,6 +27,12 @@ export interface Database {
           created_at: string;
           updated_at: string;
           username: string | null;
+          member_code: string | null;
+          rank: string;
+          contribution_points: number;
+          locked_from: string | null;
+          last_login_at: string | null;
+          email: string | null;
         };
         Insert: {
           id: string;
@@ -43,6 +49,12 @@ export interface Database {
           created_at?: string;
           updated_at?: string;
           username?: string | null;
+          member_code?: string | null;
+          rank?: string;
+          contribution_points?: number;
+          locked_from?: string | null;
+          last_login_at?: string | null;
+          email?: string | null;
         };
         Update: {
           id?: string;
@@ -59,6 +71,12 @@ export interface Database {
           created_at?: string;
           updated_at?: string;
           username?: string | null;
+          member_code?: string | null;
+          rank?: string;
+          contribution_points?: number;
+          locked_from?: string | null;
+          last_login_at?: string | null;
+          email?: string | null;
         };
         Relationships: [];
       };

@@ -1,6 +1,7 @@
 'use server';
 
 import * as yup from 'yup';
+import { ADMIN_BASE_PATH } from '@/lib/admin-path';
 import { createClient } from '@/lib/supabase/server';
 import type { ActionResult } from '@/types/common';
 import {
@@ -52,7 +53,6 @@ export async function loginAdminAction(
   const supabase = await createClient();
 
   // Hỗ trợ đăng nhập bằng Email hoặc Username (BR-AUTH-02)
-  // Hiện tại schema profiles chưa có cột username riêng; nếu nhập dạng email thì dùng trực tiếp.
   const email = identifier.includes('@') ? identifier : '';
   if (!email) {
     return {
@@ -109,7 +109,7 @@ export async function loginAdminAction(
 
   return {
     success: true,
-    data: { redirectTo: '/admin' },
+    data: { redirectTo: `${ADMIN_BASE_PATH}/members` },
   };
 }
 
