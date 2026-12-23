@@ -26,11 +26,6 @@ export const HEADER_NAV_ITEMS: readonly HeaderNavItem[] = [
     href: '/categories',
   },
   {
-    label: 'Yêu cầu đấu giá',
-    href: '/auction-requests/new',
-    matchPrefixes: ['/auction-requests'],
-  },
-  {
     label: 'Hướng dẫn',
     href: '/guide',
   },
@@ -48,7 +43,7 @@ export const HEADER_COPY = {
   menuTitle: 'Menu',
   userMenuLabel: 'Menu tài khoản',
   profileLabel: 'Hồ sơ cá nhân',
-  myRequestsLabel: 'Yêu cầu đấu giá của tôi',
+  myRequestsLabel: 'Lịch sử đấu giá',
   adminLabel: 'Trang quản trị',
   logoutLabel: 'Đăng xuất',
   loggingOutLabel: 'Đang đăng xuất...',
@@ -61,6 +56,6 @@ export const HEADER_ROUTES = {
   login: '/login',
   register: '/register',
   profile: '/profile',
-  myRequests: '/auction-requests/new',
+  myRequests: '/my-auctions',
   admin: '/admin',
 } as const;

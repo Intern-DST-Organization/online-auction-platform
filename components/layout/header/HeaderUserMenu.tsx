@@ -9,7 +9,6 @@ import {
   GavelIcon,
   LogOutIcon,
   ShieldCheckIcon,
-  ShoppingBagIcon,
   UserIcon,
 } from './HeaderIcons';
 import { getUserInitials, type HeaderUser } from './header-auth';
@@ -168,17 +167,7 @@ export function HeaderUserMenu({ user, onSignOut }: HeaderUserMenuProps) {
               <UserIcon className="h-4 w-4 shrink-0" />
               <span>{HEADER_COPY.profileLabel}</span>
             </Link>
-
-            <Link
-              href={HEADER_ROUTES.orders}
-              role="menuitem"
-              onClick={() => setIsOpen(false)}
-              className="flex items-center gap-2.5 px-4 py-2 text-sm text-on-surface-variant transition-colors hover:bg-surface-low hover:text-primary"
-            >
-              <ShoppingBagIcon className="h-4 w-4 shrink-0" />
-              <span>{HEADER_COPY.ordersLabel}</span>
-            </Link>
-
+            
             <Link
               href={HEADER_ROUTES.myRequests}
               role="menuitem"
