@@ -8,6 +8,15 @@ interface AuctionDetailPageProps {
   params: Promise<{ id: string }>;
 }
 
+function checkIsAccountLocked(
+  isLockedFlag: boolean | null,
+  lockedUntil: string | null
+): boolean {
+  if (!isLockedFlag) return false;
+  if (!lockedUntil) return true;
+  return new Date(lockedUntil).getTime() > Date.now();
+}
+
 async function AuctionDetailContent({
   params,
 }: {
@@ -44,10 +53,8 @@ async function AuctionDetailContent({
       const lockedUntilMs = profile.locked_until
         ? new Date(profile.locked_until).getTime()
         : null;
-      isLocked =
-        Boolean(profile.is_locked) &&
-        (lockedUntilMs === null || lockedUntilMs > Date.now());
-      dateOfBirth = profile.date_of_birth ?? null;
+      isLocked = checkIsAccountLocked(profile.is_locked, profile.locked_until);
+  dateOfBirth = profile.date_of_birth ?? null;
     }
   }
 
