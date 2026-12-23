@@ -36,6 +36,7 @@ export interface AuctionProduct {
 export interface AuctionBid {
   id: string;
   bidderId: string;
+  bidderUsername: string | null;
   bidAmount: number;
   createdAt: string;
 }
