@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { AuctionDetailClient } from "@/features/auctions/components/AuctionDetailClient";
 import { getAuctionProductById } from "@/features/auctions/queries";
+import { createClient } from "@/lib/supabase/server";
 
 interface AuctionDetailPageProps {
   params: Promise<{ id: string }>;
@@ -13,13 +14,51 @@ async function AuctionDetailContent({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const product = await getAuctionProductById(id);
+  const [product, supabase] = await Promise.all([
+    getAuctionProductById(id),
+    createClient(),
+  ]);
 
   if (!product) {
     notFound();
   }
 
-  return <AuctionDetailClient product={product} />;
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  let currentUserId: string | null = null;
+  let isLocked = false;
+  let dateOfBirth: string | null = null;
+
+  if (user) {
+    currentUserId = user.id;
+
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("is_locked, locked_until, date_of_birth")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    if (profile) {
+      const lockedUntilMs = profile.locked_until
+        ? new Date(profile.locked_until).getTime()
+        : null;
+      isLocked =
+        Boolean(profile.is_locked) &&
+        (lockedUntilMs === null || lockedUntilMs > Date.now());
+      dateOfBirth = profile.date_of_birth ?? null;
+    }
+  }
+
+  return (
+    <AuctionDetailClient
+      product={product}
+      currentUserId={currentUserId}
+      isLocked={isLocked}
+      dateOfBirth={dateOfBirth}
+    />
+  );
 }
 
 export default function AuctionDetailPage({ params }: AuctionDetailPageProps) {

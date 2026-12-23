@@ -11,6 +11,9 @@ import type { AuctionBid, AuctionProductDetail } from "../types";
 
 interface AuctionDetailClientProps {
   product: AuctionProductDetail;
+  currentUserId: string | null;
+  isLocked: boolean;
+  dateOfBirth: string | null;
 }
 
 function formatRemaining(endTime: string): string {
@@ -43,15 +46,65 @@ function shortenUserId(id: string): string {
   return `${id.slice(0, 6)}...${id.slice(-4)}`;
 }
 
-export function AuctionDetailClient({ product }: AuctionDetailClientProps) {
-  const [currentPrice, setCurrentPrice] = useState<number>(product.currentPrice);
-  const [bids, setBids] = useState<AuctionBid[]>(product.bids);
+function formatBidderName(
+  bid: AuctionBid,
+  currentUserId: string | null
+): string {
+  const raw = (bid.bidderUsername ?? "").trim();
+  const baseName = raw || bid.bidderId.slice(0, 6);
+  if (currentUserId && bid.bidderId === currentUserId) {
+    return baseName;
+  }
+  return `${baseName.slice(0, 3)}***`;
+}
 
-  const rawMin = currentPrice + product.bidStep;
-const diff = rawMin - product.startingPrice;
-const remainder = ((diff % product.bidStep) + product.bidStep) % product.bidStep;
-const minValidBid =
-  remainder === 0 ? rawMin : rawMin + (product.bidStep - remainder);
+function isAtLeast18(dateOfBirth: string | null): boolean {
+  if (!dateOfBirth) return false;
+  const dob = new Date(dateOfBirth);
+  if (Number.isNaN(dob.getTime())) return false;
+  const today = new Date();
+  const age18 = new Date(
+    today.getFullYear() - 18,
+    today.getMonth(),
+    today.getDate()
+  );
+  return dob <= age18;
+}
+
+function calcMinValidBid(
+  currentPrice: number,
+  startingPrice: number,
+  bidStep: number
+): number {
+  const rawMin = currentPrice + bidStep;
+  const diff = rawMin - startingPrice;
+  const remainder = ((diff % bidStep) + bidStep) % bidStep;
+  return remainder === 0 ? rawMin : rawMin + (bidStep - remainder);
+}
+
+function sortBidsDesc(list: AuctionBid[]): AuctionBid[] {
+  return [...list].sort((a, b) => {
+    if (b.bidAmount !== a.bidAmount) return b.bidAmount - a.bidAmount;
+    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+  });
+}
+
+export function AuctionDetailClient({
+  product,
+  currentUserId,
+  isLocked,
+  dateOfBirth,
+}: AuctionDetailClientProps) {
+  const [currentPrice, setCurrentPrice] = useState<number>(product.currentPrice);
+  const [bids, setBids] = useState<AuctionBid[]>(() =>
+    sortBidsDesc(product.bids)
+  );
+
+  const minValidBid = calcMinValidBid(
+    currentPrice,
+    product.startingPrice,
+    product.bidStep
+  );
 
   const [timeLeft, setTimeLeft] = useState<string | null>(null);
   const [bidAmountInput, setBidAmountInput] = useState<string>(
@@ -60,8 +113,9 @@ const minValidBid =
   const [bidError, setBidError] = useState<string>("");
   const [bidNotice, setBidNotice] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [cooldownSeconds, setCooldownSeconds] = useState<number>(0);
 
-  // Đồng bộ đếm ngược
+  // Đồng hồ đếm ngược phiên đấu giá
   useEffect(() => {
     const updateTime = () => {
       setTimeLeft(formatRemaining(product.endTime));
@@ -75,6 +129,15 @@ const minValidBid =
       window.clearInterval(timer);
     };
   }, [product.endTime]);
+
+  // Đếm ngược cooldown 3 giây sau mỗi lượt đặt giá
+  useEffect(() => {
+    if (cooldownSeconds <= 0) return;
+    const t = window.setTimeout(() => {
+      setCooldownSeconds((s) => Math.max(0, s - 1));
+    }, 1000);
+    return () => window.clearTimeout(t);
+  }, [cooldownSeconds]);
 
   // Lắng nghe Supabase Realtime để tự cập nhật giá & bảng lịch sử cho mọi người xem
   useEffect(() => {
@@ -93,6 +156,7 @@ const minValidBid =
           const row = payload.new as {
             id: string;
             bidder_id: string;
+            bidder_username: string | null;
             bid_amount: number;
             created_at: string;
           };
@@ -100,19 +164,25 @@ const minValidBid =
           const newBid: AuctionBid = {
             id: row.id,
             bidderId: row.bidder_id,
+            bidderUsername: row.bidder_username ?? null,
             bidAmount: Number(row.bid_amount),
             createdAt: row.created_at,
           };
 
           setBids((prev) => {
             if (prev.some((b) => b.id === newBid.id)) return prev;
-            return [newBid, ...prev];
+            return sortBidsDesc([newBid, ...prev]);
           });
 
           setCurrentPrice((prev) => {
             const nextPrice = Math.max(prev, newBid.bidAmount);
             if (nextPrice > prev) {
-              setBidAmountInput(String(nextPrice + product.bidStep));
+              const nextMin = calcMinValidBid(
+                nextPrice,
+                product.startingPrice,
+                product.bidStep
+              );
+              setBidAmountInput(String(nextMin));
             }
             return nextPrice;
           });
@@ -123,11 +193,26 @@ const minValidBid =
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [product.id, product.bidStep]);
+  }, [product.id, product.startingPrice, product.bidStep]);
 
   const isEnded = product.status === "ended" || timeLeft === "00:00:00";
   const isUpcoming = product.status === "upcoming";
-  const canBid = !isEnded && !isUpcoming;
+
+  // Kiểm tra 5 điều kiện tham gia đấu giá
+  const eligibilityError = (() => {
+    if (!currentUserId) return "Vui lòng đăng nhập để tham gia đặt giá.";
+    if (isLocked) return "Tài khoản của bạn đang bị khóa, không thể đặt giá.";
+    if (currentUserId === product.sellerId)
+      return "Bạn không thể tự đặt giá sản phẩm của chính mình.";
+    if (isUpcoming) return "Phiên đấu giá chưa bắt đầu.";
+    if (isEnded) return "Phiên đấu giá đã kết thúc.";
+    if (!isAtLeast18(dateOfBirth))
+      return "Bạn cần đủ 18 tuổi (cập nhật đúng ngày sinh) để đặt giá.";
+    return "";
+  })();
+
+  const canInteractInput = !eligibilityError && !isSubmitting;
+  const canSubmitBid = canInteractInput && cooldownSeconds === 0;
 
   const numericBidAmount = Number(bidAmountInput);
 
@@ -146,8 +231,15 @@ const minValidBid =
     setBidError("");
     setBidNotice("");
 
-    if (!canBid) {
-      setBidError("Phiên đấu giá hiện không mở để đặt giá.");
+    if (eligibilityError) {
+      setBidError(eligibilityError);
+      return;
+    }
+
+    if (cooldownSeconds > 0) {
+      setBidError(
+        `Bạn thao tác quá nhanh. Vui lòng đợi ${cooldownSeconds} giây.`
+      );
       return;
     }
 
@@ -173,7 +265,6 @@ const minValidBid =
       return;
     }
 
-    // Gọi Server Action (Ajax) ghi vào Supabase qua RPC place_bid()
     setIsSubmitting(true);
     try {
       const res = await placeBidAction(product.id, parsedAmount);
@@ -185,17 +276,25 @@ const minValidBid =
       const newBid: AuctionBid = {
         id: res.data.bidId,
         bidderId: res.data.bidderId,
+        bidderUsername: res.data.bidderUsername,
         bidAmount: res.data.bidAmount,
         createdAt: res.data.createdAt,
       };
 
-      // Cập nhật UI ngay lập tức không reload trang
       setCurrentPrice(res.data.newCurrentPrice);
       setBids((prev) =>
-        prev.some((b) => b.id === newBid.id) ? prev : [newBid, ...prev]
+        prev.some((b) => b.id === newBid.id)
+          ? prev
+          : sortBidsDesc([newBid, ...prev])
       );
-      setBidAmountInput(String(res.data.newCurrentPrice + product.bidStep));
+      const nextMin = calcMinValidBid(
+        res.data.newCurrentPrice,
+        product.startingPrice,
+        product.bidStep
+      );
+      setBidAmountInput(String(nextMin));
       setBidNotice(`Đặt giá ${formatVND(res.data.bidAmount)} thành công!`);
+      setCooldownSeconds(3);
     } finally {
       setIsSubmitting(false);
     }
@@ -278,7 +377,6 @@ const minValidBid =
             </div>
           </div>
 
-          {/* Thông tin nhận hàng & Vận chuyển */}
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <h2 className="text-base font-semibold text-slate-900">
               Thông tin nhận hàng &amp; Vận chuyển
@@ -287,13 +385,12 @@ const minValidBid =
               <li>• Giao hàng toàn quốc, đóng gói bảo vệ sản phẩm kỹ lưỡng.</li>
               <li>• Cam kết sản phẩm đúng mô tả từ người bán đã xác thực.</li>
               <li>
-                • Người thắng đấu giá hoàn tất thanh toán theo hướng dẫn của hệ
-                thống sau khi phiên kết thúc.
+                • Người thắng đấu giá hoàn tất thanh toán trong vòng 24 giờ sau
+                khi phiên kết thúc.
               </li>
             </ul>
           </section>
 
-          {/* Mô tả chi tiết sản phẩm */}
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <h2 className="text-base font-semibold text-slate-900">
               Thông tin chi tiết sản phẩm
@@ -387,9 +484,7 @@ const minValidBid =
                   type="button"
                   onClick={() => handleAdjustBid(-product.bidStep)}
                   disabled={
-                    !canBid ||
-                    isSubmitting ||
-                    numericBidAmount <= minValidBid
+                    !canInteractInput || numericBidAmount <= minValidBid
                   }
                   className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-lg font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                   aria-label="Giảm 1 bước giá"
@@ -405,14 +500,14 @@ const minValidBid =
                     setBidError("");
                     setBidNotice("");
                   }}
-                  disabled={!canBid || isSubmitting}
+                  disabled={!canInteractInput}
                   placeholder="Nhập giá đấu giá"
                   className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-center text-base font-bold tabular-nums text-slate-900 focus:border-[#006591] focus:outline-none focus:ring-2 focus:ring-[#006591]/15 disabled:bg-slate-100 disabled:text-slate-500"
                 />
                 <button
                   type="button"
                   onClick={() => handleAdjustBid(product.bidStep)}
-                  disabled={!canBid || isSubmitting}
+                  disabled={!canInteractInput}
                   className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-lg font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                   aria-label="Tăng 1 bước giá"
                 >
@@ -426,7 +521,7 @@ const minValidBid =
                   <button
                     key={multiplier}
                     type="button"
-                    disabled={!canBid || isSubmitting}
+                    disabled={!canInteractInput}
                     onClick={() =>
                       handleAdjustBid(product.bidStep * multiplier)
                     }
@@ -447,21 +542,19 @@ const minValidBid =
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                 <button
                   type="submit"
-                  disabled={!canBid || isSubmitting}
+                  disabled={!canSubmitBid}
                   className="inline-flex h-12 shrink-0 items-center justify-center rounded-xl bg-[#006591] px-6 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#004f73] disabled:cursor-not-allowed disabled:bg-slate-400"
                 >
-                  {isEnded
-                    ? "Phiên đấu giá đã kết thúc"
-                    : isUpcoming
-                      ? "Phiên chưa bắt đầu"
-                      : isSubmitting
-                        ? "Đang gửi..."
-                        : "Đặt giá thầu"}
+                  {isSubmitting
+                    ? "Đang gửi..."
+                    : cooldownSeconds > 0
+                      ? `Vui lòng đợi (${cooldownSeconds}s)`
+                      : "Đặt giá thầu"}
                 </button>
 
-                {bidError && (
+                {(eligibilityError || bidError) && (
                   <p role="alert" className="text-xs font-medium text-[#b91a24]">
-                    {bidError}
+                    {bidError || eligibilityError}
                   </p>
                 )}
               </div>
@@ -498,7 +591,7 @@ const minValidBid =
                       {index + 1}
                     </td>
                     <td className="py-3 pr-4 font-medium text-slate-800">
-                      {shortenUserId(bid.bidderId)}
+                      {formatBidderName(bid, currentUserId)}
                     </td>
                     <td className="py-3 pr-4 font-bold tabular-nums text-[#b91a24]">
                       {formatVND(bid.bidAmount)}
