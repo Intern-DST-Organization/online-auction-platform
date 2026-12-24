@@ -80,9 +80,68 @@ export interface Database {
         };
         Relationships: [];
       };
+      contribution_point_logs: {
+        Row: {
+          id: string;
+          user_id: string;
+          rule_code: string;
+          points_delta: number;
+          reason: string | null;
+          reference_id: string | null;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          rule_code: string;
+          points_delta: number;
+          reason?: string | null;
+          reference_id?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          rule_code?: string;
+          points_delta?: number;
+          reason?: string | null;
+          reference_id?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'contribution_point_logs_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'contribution_point_logs_created_by_fkey';
+            columns: ['created_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
     };
     Views: Record<string, never>;
-    Functions: Record<string, never>;
+    Functions: {
+      adjust_contribution_points: {
+        Args: {
+          p_member_id: string;
+          p_rule_code: string;
+          p_points_delta: number;
+          p_reason: string;
+          p_created_by: string;
+        };
+        Returns: number;
+      };
+    };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
   };

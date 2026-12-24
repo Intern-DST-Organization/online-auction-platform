@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import * as yup from 'yup';
 import { ADMIN_BASE_PATH } from '@/lib/admin-path';
+import { evaluateContributionStatus } from '../contribution-rules';
 import {
   RANK_META,
   type MemberFilterValues,
@@ -11,6 +12,7 @@ import {
   type MemberRankFilter,
 } from '../types';
 import { memberFilterSchema } from '../validation';
+import { AdjustContributionPointsModal } from './AdjustContributionPointsModal';
 import { CreateMemberModal } from './CreateMemberModal';
 import { DeleteMemberModal } from './DeleteMemberModal';
 import { LockMemberModal } from './LockMemberModal';
@@ -52,6 +54,7 @@ export function MemberManagementClient({
   const [showLockModal, setShowLockModal] = useState(false);
   const [showUnlockModal, setShowUnlockModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [showAdjustPointsModal, setShowAdjustPointsModal] = useState(false);
   const [notice, setNotice] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -68,6 +71,9 @@ export function MemberManagementClient({
     () => members.filter((m) => selectedIds.includes(m.id)),
     [members, selectedIds],
   );
+
+  const singleSelectedMember =
+    selectedMembers.length === 1 ? selectedMembers[0] : null;
 
   const pushQuery = (nextFilters: MemberFilterValues, nextPage = 1) => {
     const params = new URLSearchParams();
@@ -152,6 +158,7 @@ export function MemberManagementClient({
     setShowLockModal(false);
     setShowUnlockModal(false);
     setShowDeleteModal(false);
+    setShowAdjustPointsModal(false);
     setSelectedIds([]);
     setNotice({ type: 'success', text: message });
     router.refresh();
@@ -172,6 +179,22 @@ export function MemberManagementClient({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={selectedIds.length !== 1}
+            title={
+              selectedIds.length !== 1
+                ? 'Chọn đúng 1 thành viên để điều chỉnh điểm'
+                : 'Cộng/trừ điểm cống hiến'
+            }
+            onClick={() => {
+              setNotice(null);
+              setShowAdjustPointsModal(true);
+            }}
+            className="inline-flex h-10 items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-4 text-sm font-medium text-[#006591] hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Điểm cống hiến
+          </button>
           <button
             type="button"
             disabled={selectedIds.length === 0}
@@ -393,14 +416,26 @@ export function MemberManagementClient({
                 </tr>
               ) : (
                 members.map((member) => {
-                  const rankInfo = RANK_META[member.rank];
+                  const evaluation = evaluateContributionStatus(
+                    member.contributionPoints,
+                  );
+                  const displayRank =
+                    evaluation.tier.rank === 'none'
+                      ? member.rank
+                      : evaluation.tier.rank;
+                  const rankInfo = RANK_META[displayRank];
                   const isChecked = selectedIds.includes(member.id);
+                  const isNegativePoints = member.contributionPoints < 0;
 
                   return (
                     <tr
                       key={member.id}
                       className={
-                        isChecked ? 'bg-sky-50/40' : 'hover:bg-slate-50/60'
+                        isChecked
+                          ? 'bg-sky-50/40'
+                          : isNegativePoints
+                            ? 'bg-red-50/25 hover:bg-red-50/40'
+                            : 'hover:bg-slate-50/60'
                       }
                     >
                       <td className="px-4 py-3.5">
@@ -428,14 +463,22 @@ export function MemberManagementClient({
                         {member.address}
                       </td>
                       <td className="px-4 py-3.5">
-                        <span
-                          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${rankInfo.badgeClass}`}
-                        >
+                        {evaluation.penalty.shouldWarn ? (
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700">
+                            <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
+                            Cảnh báo
+                          </span>
+                        ) : (
                           <span
-                            className={`h-1.5 w-1.5 rounded-full ${rankInfo.dotClass}`}
-                          />
-                          {rankInfo.label}
-                        </span>
+                            title={evaluation.tier.benefitText || undefined}
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${rankInfo.badgeClass}`}
+                          >
+                            <span
+                              className={`h-1.5 w-1.5 rounded-full ${rankInfo.dotClass}`}
+                            />
+                            {rankInfo.label}
+                          </span>
+                        )}
                       </td>
                       <td className="px-4 py-3.5 text-slate-600">
                         {member.email}
@@ -446,8 +489,21 @@ export function MemberManagementClient({
                       <td className="px-4 py-3.5 text-slate-500">
                         {formatLastLogin(member.lastLoginAt)}
                       </td>
-                      <td className="px-4 py-3.5 text-right font-semibold text-slate-900">
-                        {member.contributionPoints.toLocaleString('en-US')}
+                      <td className="px-4 py-3.5 text-right">
+                        <div
+                          className={`font-semibold ${
+                            isNegativePoints
+                              ? 'text-red-600'
+                              : 'text-slate-900'
+                          }`}
+                        >
+                          {member.contributionPoints.toLocaleString('en-US')}
+                        </div>
+                        {evaluation.penalty.shouldWarn && (
+                          <div className="mt-0.5 text-[11px] font-medium text-red-600">
+                            {evaluation.penalty.penaltyText}
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );
@@ -494,6 +550,13 @@ export function MemberManagementClient({
           </div>
         </div>
       </div>
+
+      <AdjustContributionPointsModal
+        open={showAdjustPointsModal}
+        member={singleSelectedMember}
+        onClose={() => setShowAdjustPointsModal(false)}
+        onSuccess={handleModalSuccess}
+      />
 
       <CreateMemberModal
         open={showCreateModal}

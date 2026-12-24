@@ -2,7 +2,9 @@
 
 import * as yup from 'yup';
 import { ADMIN_BASE_PATH } from '@/lib/admin-path';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
+import { DEFAULT_CONTRIBUTION_POINTS } from '@/features/members/contribution-rules';
 import type { ActionResult } from '@/types/common';
 import {
   adminLoginSchema,
@@ -57,14 +59,16 @@ export async function loginAdminAction(
   if (!email) {
     return {
       success: false,
-      error: 'Vui lòng nhập đúng định dạng email quản trị (hỗ trợ username sẽ kích hoạt khi đồng bộ cột username trong DB).',
+      error:
+        'Vui lòng nhập đúng định dạng email quản trị (hỗ trợ username sẽ kích hoạt khi đồng bộ cột username trong DB).',
     };
   }
 
-  const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
-    email,
-    password,
-  });
+  const { data: authData, error: authError } =
+    await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
 
   if (authError || !authData.user) {
     return {
@@ -159,10 +163,11 @@ export async function loginUserAction(
     };
   }
 
-  const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
-    email,
-    password,
-  });
+  const { data: authData, error: authError } =
+    await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
 
   if (authError || !authData.user) {
     return {
@@ -250,7 +255,8 @@ export async function registerUserAction(
   if (signUpError || !authData.user) {
     return {
       success: false,
-      error: signUpError?.message || 'Đăng ký tài khoản thất bại. Vui lòng thử lại.',
+      error:
+        signUpError?.message || 'Đăng ký tài khoản thất bại. Vui lòng thử lại.',
     };
   }
 
@@ -263,17 +269,35 @@ export async function registerUserAction(
     };
   }
 
-  // Cập nhật thông tin hồ sơ (phone, national_id lưu kiểu string giữ số 0 đầu)
-  await supabase
+  const admin = createAdminClient();
+  const memberCode = `MB-${Math.floor(1000 + Math.random() * 9000)}`;
+
+  // Cập nhật thông tin hồ sơ & cấp điểm cống hiến mặc định (10 điểm - WELCOME_BONUS)
+  await admin
     .from('profiles')
     .update({
       full_name: validatedData.fullName,
+      username: validatedData.username,
+      email: validatedData.email.toLowerCase(),
+      member_code: memberCode,
       phone: validatedData.phone,
       national_id: validatedData.nationalId,
       date_of_birth: validatedData.dateOfBirth,
       address: validatedData.address,
-    } as never)
+      rank: 'bronze',
+      contribution_points: DEFAULT_CONTRIBUTION_POINTS,
+      updated_at: new Date().toISOString(),
+    })
     .eq('id', authData.user.id);
+
+  // Ghi log cộng điểm khởi tạo cho thành viên mới
+  await admin.from('contribution_point_logs').insert({
+    user_id: authData.user.id,
+    rule_code: 'WELCOME_BONUS',
+    points_delta: DEFAULT_CONTRIBUTION_POINTS,
+    reason: 'Đăng ký thành viên mới',
+    created_by: null,
+  });
 
   return {
     success: true,

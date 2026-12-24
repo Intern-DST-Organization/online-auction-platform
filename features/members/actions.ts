@@ -5,19 +5,32 @@ import * as yup from 'yup';
 import { ADMIN_BASE_PATH } from '@/lib/admin-path';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
+import {
+  CONTRIBUTION_RULES,
+  evaluateContributionStatus,
+  type ContributionRuleCode,
+} from './contribution-rules';
 import type {
   CreateMemberInput,
   DeleteMemberInput,
   LockMemberInput,
   MemberActionResult,
+  MemberRank,
   UnlockMemberInput,
 } from './types';
 import {
+  adjustContributionPointsSchema,
   createMemberSchema,
   deleteMemberSchema,
   lockMemberSchema,
   unlockMemberSchema,
 } from './validation';
+
+export interface AdjustContributionPointsInput {
+  memberId: string;
+  ruleCode: ContributionRuleCode;
+  note?: string;
+}
 
 async function assertAdmin() {
   const supabase = await createClient();
@@ -85,6 +98,9 @@ export async function createMemberAction(
   const email = validData.email.toLowerCase();
   const username = email.split('@')[0].replace(/[^a-zA-Z0-9_]/g, '');
   const memberCode = `MB-${Math.floor(1000 + Math.random() * 9000)}`;
+  const evaluation = evaluateContributionStatus(validData.contributionPoints);
+  const resolvedRank: MemberRank =
+    evaluation.tier.rank === 'none' ? 'bronze' : evaluation.tier.rank;
 
   // 1. Tạo tài khoản đăng nhập trên Supabase Auth
   const { data: created, error: createError } =
@@ -122,7 +138,7 @@ export async function createMemberAction(
     email,
     phone: validData.phone,
     address: validData.address || null,
-    rank: validData.rank,
+    rank: resolvedRank,
     contribution_points: validData.contributionPoints,
     is_locked: false,
     updated_at: new Date().toISOString(),
@@ -134,6 +150,17 @@ export async function createMemberAction(
       success: false,
       error: `Không thể lưu hồ sơ thành viên: ${profileError.message}`,
     };
+  }
+
+  // 3. Ghi lịch sử điểm cống hiến ban đầu
+  if (validData.contributionPoints !== 0) {
+    await admin.from('contribution_point_logs').insert({
+      user_id: created.user.id,
+      rule_code: 'WELCOME_BONUS',
+      points_delta: validData.contributionPoints,
+      reason: 'Điểm cống hiến khởi tạo khi tạo tài khoản',
+      created_by: auth.userId,
+    });
   }
 
   revalidatePath(`${ADMIN_BASE_PATH}/members`);
@@ -268,5 +295,107 @@ export async function deleteMembersAction(
   return {
     success: true,
     message: `Đã xóa ${validData.memberIds.length} thành viên. Lý do: ${validData.reason}`,
+  };
+}
+
+export async function adjustContributionPointsAction(
+  input: AdjustContributionPointsInput,
+): Promise<MemberActionResult> {
+  const auth = await assertAdmin();
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  let validData: yup.InferType<typeof adjustContributionPointsSchema>;
+  try {
+    validData = await adjustContributionPointsSchema.validate(input, {
+      abortEarly: false,
+    });
+  } catch (err) {
+    if (err instanceof yup.ValidationError) {
+      return { success: false, fieldErrors: mapYupErrors(err) };
+    }
+    return { success: false, error: 'Dữ liệu không hợp lệ.' };
+  }
+
+  const rule = CONTRIBUTION_RULES[validData.ruleCode as ContributionRuleCode];
+  if (!rule || !rule.manualAllowed) {
+    return {
+      success: false,
+      error: 'Quy tắc này không hỗ trợ điều chỉnh thủ công.',
+    };
+  }
+
+  const admin = createAdminClient();
+  const reason = validData.note ? `${rule.label} (${validData.note})` : rule.label;
+
+  const { data: newPoints, error: rpcError } = await admin.rpc(
+    'adjust_contribution_points',
+    {
+      p_member_id: validData.memberId,
+      p_rule_code: rule.code,
+      p_points_delta: rule.pointsDelta,
+      p_reason: reason,
+      p_created_by: auth.userId,
+    },
+  );
+
+  if (rpcError || typeof newPoints !== 'number') {
+    return {
+      success: false,
+      error: rpcError?.message || 'Không thể cập nhật điểm cống hiến.',
+    };
+  }
+
+  const evaluation = evaluateContributionStatus(newPoints);
+  const now = new Date();
+  const updatePayload: {
+    updated_at: string;
+    rank?: MemberRank;
+    is_locked?: boolean;
+    locked_from?: string;
+    locked_until?: string;
+    lock_reason?: string;
+  } = {
+    updated_at: now.toISOString(),
+  };
+
+  if (evaluation.tier.rank !== 'none') {
+    updatePayload.rank = evaluation.tier.rank;
+  }
+
+  let penaltySuffix = '';
+  if (
+    (evaluation.penalty.action === 'LOCK_7_DAYS' ||
+      evaluation.penalty.action === 'LOCK_30_DAYS') &&
+    evaluation.penalty.lockDays
+  ) {
+    const lockedUntil = new Date(now);
+    lockedUntil.setDate(lockedUntil.getDate() + evaluation.penalty.lockDays);
+    updatePayload.is_locked = true;
+    updatePayload.locked_from = now.toISOString();
+    updatePayload.locked_until = lockedUntil.toISOString();
+    updatePayload.lock_reason = `Chế tài điểm cống hiến (${newPoints} điểm): ${evaluation.penalty.penaltyText}`;
+    penaltySuffix = ` Hệ thống đã áp dụng chế tài: ${evaluation.penalty.penaltyText}.`;
+  } else if (evaluation.penalty.action === 'DELETE_ACCOUNT') {
+    penaltySuffix =
+      ' Cảnh báo: Điểm cống hiến < -50 (thuộc diện xóa tài khoản). Vui lòng xác nhận xóa trong danh sách thành viên.';
+  }
+
+  const { error: updateError } = await admin
+    .from('profiles')
+    .update(updatePayload)
+    .eq('id', validData.memberId);
+
+  if (updateError) {
+    return {
+      success: false,
+      error: `Đã cập nhật điểm nhưng chưa đồng bộ được xếp hạng/chế tài: ${updateError.message}`,
+    };
+  }
+
+  revalidatePath(`${ADMIN_BASE_PATH}/members`);
+  const sign = rule.pointsDelta > 0 ? '+' : '';
+  return {
+    success: true,
+    message: `Đã cập nhật điểm (${sign}${rule.pointsDelta}). Điểm hiện tại: ${newPoints}.${penaltySuffix}`,
   };
 }
