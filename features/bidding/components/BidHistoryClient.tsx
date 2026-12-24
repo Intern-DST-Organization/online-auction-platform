@@ -340,7 +340,7 @@ export function BidHistoryClient({
                         </Link>
                       ) : row.status === 'won_pending' ? (
                         <Link
-                          href={row.orderId ? `/orders/${row.orderId}` : `/auctions/${row.productId}`}
+                          href="/orders"
                           className="inline-flex rounded-lg bg-sky-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-800"
                         >
                           Thanh toán ngay
