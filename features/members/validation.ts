@@ -1,4 +1,8 @@
 import * as yup from 'yup';
+import {
+  DEFAULT_CONTRIBUTION_POINTS,
+  MANUAL_CONTRIBUTION_RULE_CODES,
+} from './contribution-rules';
 import type { MemberRank } from './types';
 
 export const MEMBER_RANKS: MemberRank[] = [
@@ -57,12 +61,13 @@ export const createMemberSchema = yup.object({
   contributionPoints: yup
     .number()
     .transform((value, originalValue) =>
-      originalValue === '' || originalValue === null ? 0 : value,
+      originalValue === '' || originalValue === null
+        ? DEFAULT_CONTRIBUTION_POINTS
+        : value,
     )
     .typeError('Điểm cống hiến phải là số')
     .integer('Điểm cống hiến phải là số nguyên')
-    .min(0, 'Điểm cống hiến không được âm')
-    .default(0),
+    .default(DEFAULT_CONTRIBUTION_POINTS),
 });
 
 export const lockMemberSchema = yup.object({
@@ -118,4 +123,17 @@ export const deleteMemberSchema = yup.object({
     .required('Vui lòng nhập lý do xóa tài khoản')
     .min(5, 'Lý do xóa tối thiểu 5 ký tự')
     .max(500, 'Lý do xóa tối đa 500 ký tự'),
+});
+
+export const adjustContributionPointsSchema = yup.object({
+  memberId: yup.string().trim().required('Thiếu mã thành viên'),
+  ruleCode: yup
+    .string()
+    .oneOf(MANUAL_CONTRIBUTION_RULE_CODES, 'Quy tắc cộng/trừ điểm không hợp lệ')
+    .required('Vui lòng chọn quy tắc cộng/trừ điểm'),
+  note: yup
+    .string()
+    .trim()
+    .max(500, 'Ghi chú tối đa 500 ký tự')
+    .default(''),
 });
