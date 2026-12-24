@@ -363,7 +363,7 @@ export function ProfileForm({
                 Lịch sử đăng ký bán hàng
               </Link>
               <Link
-                href="/profile/bid-history"
+                href="/bid-history"
                 className="flex items-center gap-3 rounded-xl px-3.5 py-2.5 font-medium text-slate-700 hover:bg-slate-50"
               >
                 <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
