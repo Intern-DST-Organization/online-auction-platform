@@ -48,6 +48,16 @@ const NAV_ITEMS = [
     ),
   },
   {
+    label: 'Hỗ trợ khách hàng',
+    href: `${ADMIN_BASE_PATH}/support`,
+    exact: false,
+    icon: (
+      <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+      </svg>
+    ),
+  },
+  {
     label: 'Giao dịch & Ví',
     href: `${ADMIN_BASE_PATH}/transactions`,
     exact: false,
