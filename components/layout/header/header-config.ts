@@ -56,6 +56,6 @@ export const HEADER_ROUTES = {
   login: '/login',
   register: '/register',
   profile: '/profile',
-  myRequests: '/my-auctions',
+  myRequests: '/bid-history',
   admin: '/admin',
 } as const;
