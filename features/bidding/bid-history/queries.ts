@@ -100,12 +100,22 @@ export async function getUserBidHistory(): Promise<BidHistoryPageData | null> {
     let status: BidHistoryStatus;
     if (order) {
       const orderStatus = (order.order_status ?? '').toLowerCase();
-      status =
+      if (
         orderStatus === 'completed' ||
         orderStatus === 'delivered' ||
         orderStatus === 'paid'
-          ? 'won_completed'
-          : 'won_pending';
+      ) {
+        status = 'won_completed';
+      } else if (
+        orderStatus === 'pending_payment' ||
+        orderStatus === 'pending' ||
+        orderStatus === 'awaiting_payment'
+      ) {
+        status = 'won_pending';
+      } else {
+        // Expired/failed orders are no longer payable by this bidder.
+        status = 'lost';
+      }
     } else if (!isEnded) {
       status = myBid >= highest ? 'leading' : 'outbid';
     } else {
