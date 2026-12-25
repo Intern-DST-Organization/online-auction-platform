@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type {
   AuctionBid,
@@ -41,6 +42,11 @@ function getAuctionStatus(
   return "active";
 }
 
+function shortenUserId(id: string): string {
+  if (id.length <= 10) return id;
+  return `${id.slice(0, 6)}...${id.slice(-4)}`;
+}
+
 export async function getCategories(): Promise<CategoryItem[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -79,6 +85,7 @@ export async function getApprovedAuctionProducts(): Promise<AuctionProduct[]> {
     `
     )
     .eq("approval_status", "approved")
+    .is("deleted_at", null)
     .order("created_at", { ascending: false });
 
   if (error || !data) {
@@ -145,6 +152,7 @@ export async function getAuctionProductById(
     )
     .eq("id", id)
     .eq("approval_status", "approved")
+    .is("deleted_at", null)
     .maybeSingle();
 
   if (productError || !productData) {
@@ -153,11 +161,11 @@ export async function getAuctionProductById(
 
   const [{ data: bidsData }, { data: commentsData }] = await Promise.all([
     supabase
-  .from("bids")
-  .select("id, bidder_id, bidder_username, bid_amount, created_at")
-  .eq("product_id", id)
-  .order("bid_amount", { ascending: false })
-  .order("created_at", { ascending: false }),
+      .from("bids")
+      .select("id, bidder_id, bidder_username, bid_amount, created_at")
+      .eq("product_id", id)
+      .order("bid_amount", { ascending: false })
+      .order("created_at", { ascending: false }),
     supabase
       .from("comments")
       .select("id, user_id, content, created_at")
@@ -171,34 +179,61 @@ export async function getAuctionProductById(
     : row.categories;
 
   const bids: AuctionBid[] = (
-  (bidsData as Array<{
-    id: string;
-    bidder_id: string;
-    bidder_username: string | null;
-    bid_amount: number;
-    created_at: string;
-  }> | null) ?? []
-).map((b) => ({
-  id: b.id,
-  bidderId: b.bidder_id,
-  bidderUsername: b.bidder_username,
-  bidAmount: Number(b.bid_amount),
-  createdAt: b.created_at,
-}));
+    (bidsData as Array<{
+      id: string;
+      bidder_id: string;
+      bidder_username: string | null;
+      bid_amount: number;
+      created_at: string;
+    }> | null) ?? []
+  ).map((b) => ({
+    id: b.id,
+    bidderId: b.bidder_id,
+    bidderUsername: b.bidder_username,
+    bidAmount: Number(b.bid_amount),
+    createdAt: b.created_at,
+  }));
 
-  const comments: AuctionComment[] = (
+  const rawComments =
     (commentsData as Array<{
       id: string;
       user_id: string;
       content: string;
       created_at: string;
-    }> | null) ?? []
-  ).map((c) => ({
-    id: c.id,
-    userId: c.user_id,
-    content: c.content,
-    createdAt: c.created_at,
-  }));
+    }> | null) ?? [];
+
+  const profileMap = new Map<
+    string,
+    { name: string; avatarUrl: string | null }
+  >();
+
+  const uniqueUserIds = Array.from(new Set(rawComments.map((c) => c.user_id)));
+  if (uniqueUserIds.length > 0) {
+    const admin = createAdminClient();
+    const { data: profilesData } = await admin
+      .from("profiles")
+      .select("id, full_name, username, avatar_url")
+      .in("id", uniqueUserIds);
+
+    (profilesData ?? []).forEach((p) => {
+      profileMap.set(p.id, {
+        name: p.full_name?.trim() || p.username?.trim() || shortenUserId(p.id),
+        avatarUrl: p.avatar_url ?? null,
+      });
+    });
+  }
+
+  const comments: AuctionComment[] = rawComments.map((c) => {
+    const profile = profileMap.get(c.user_id);
+    return {
+      id: c.id,
+      userId: c.user_id,
+      userName: profile?.name ?? shortenUserId(c.user_id),
+      userAvatarUrl: profile?.avatarUrl ?? null,
+      content: c.content,
+      createdAt: c.created_at,
+    };
+  });
 
   return {
     id: row.id,

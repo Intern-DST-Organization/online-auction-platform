@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { AuctionDetailClient } from "@/features/auctions/components/AuctionDetailClient";
 import { getAuctionProductById } from "@/features/auctions/queries";
 import { createClient } from "@/lib/supabase/server";
@@ -22,7 +23,9 @@ async function AuctionDetailContent({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  await connection();
   const { id } = await params;
+
   const [product, supabase] = await Promise.all([
     getAuctionProductById(id),
     createClient(),
@@ -50,11 +53,8 @@ async function AuctionDetailContent({
       .maybeSingle();
 
     if (profile) {
-      const lockedUntilMs = profile.locked_until
-        ? new Date(profile.locked_until).getTime()
-        : null;
       isLocked = checkIsAccountLocked(profile.is_locked, profile.locked_until);
-  dateOfBirth = profile.date_of_birth ?? null;
+      dateOfBirth = profile.date_of_birth ?? null;
     }
   }
 

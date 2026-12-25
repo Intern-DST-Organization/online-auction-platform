@@ -23,6 +23,8 @@ interface DateFilterErrors {
   dateTo?: string;
 }
 
+const ITEMS_PER_PAGE = 8;
+
 const PRICE_RANGE_OPTIONS: { value: PriceRangeKey; label: string }[] = [
   { value: "all", label: "Mức giá: Tất cả" },
   { value: "0-100k", label: "0 – 100.000 ₫" },
@@ -75,8 +77,7 @@ export function AuctionListSection({
 
   const [activeTab, setActiveTab] = useState<AuctionTab>("active");
   const [quickFilter, setQuickFilter] = useState<string>(initialCategoryId);
-
-  
+  const [currentPage, setCurrentPage] = useState<number>(1);
 
   const hasActiveFilters = Boolean(
     keyword.trim() ||
@@ -134,6 +135,7 @@ export function AuctionListSection({
       setDateErrors({});
       setAppliedDateFrom(dateFrom);
       setAppliedDateTo(dateTo);
+      setCurrentPage(1);
     } catch (err) {
       if (err instanceof yup.ValidationError) {
         const nextErrors: DateFilterErrors = {};
@@ -160,6 +162,7 @@ export function AuctionListSection({
     setAppliedDateTo("");
     setDateErrors({});
     setQuickFilter("all");
+    setCurrentPage(1);
   };
 
   // Chỉ hiển thị các danh mục thực sự có sản phẩm đã duyệt
@@ -251,6 +254,16 @@ export function AuctionListSection({
     appliedDateTo,
   ]);
 
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredProducts.length / ITEMS_PER_PAGE)
+  );
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const paginatedProducts = useMemo(() => {
+    const startIndex = (safeCurrentPage - 1) * ITEMS_PER_PAGE;
+    return filteredProducts.slice(startIndex, startIndex + ITEMS_PER_PAGE);
+  }, [filteredProducts, safeCurrentPage]);
+
   return (
     <section className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
       {showFilters && (
@@ -277,7 +290,10 @@ export function AuctionListSection({
                 <input
                   type="text"
                   value={keyword}
-                  onChange={(e) => setKeyword(e.target.value)}
+                  onChange={(e) => {
+                    setKeyword(e.target.value);
+                    setCurrentPage(1);
+                  }}
                   placeholder="Tìm kiếm tên sản phẩm (không bắt buộc)"
                   className="h-11 w-full rounded-lg border border-slate-300 bg-white pl-10 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#006591] focus:outline-none focus:ring-2 focus:ring-[#006591]/15"
                 />
@@ -287,7 +303,10 @@ export function AuctionListSection({
               <div className="md:col-span-4">
                 <select
                   value={categoryId}
-                  onChange={(e) => setCategoryId(e.target.value)}
+                  onChange={(e) => {
+                    setCategoryId(e.target.value);
+                    setCurrentPage(1);
+                  }}
                   className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-800 focus:border-[#006591] focus:outline-none focus:ring-2 focus:ring-[#006591]/15"
                 >
                   <option value="all">Tất cả danh mục</option>
@@ -303,9 +322,10 @@ export function AuctionListSection({
               <div className="md:col-span-3">
                 <select
                   value={priceRange}
-                  onChange={(e) =>
-                    setPriceRange(e.target.value as PriceRangeKey)
-                  }
+                  onChange={(e) => {
+                    setPriceRange(e.target.value as PriceRangeKey);
+                    setCurrentPage(1);
+                  }}
                   className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-800 focus:border-[#006591] focus:outline-none focus:ring-2 focus:ring-[#006591]/15"
                 >
                   {PRICE_RANGE_OPTIONS.map((opt) => (
@@ -325,7 +345,10 @@ export function AuctionListSection({
                   <input
                     type="date"
                     value={dateFrom}
-                    onChange={(e) => setDateFrom(e.target.value)}
+                    onChange={(e) => {
+                      setDateFrom(e.target.value);
+                      setCurrentPage(1);
+                    }}
                     className="w-full bg-transparent text-sm text-slate-800 focus:outline-none"
                   />
                 </div>
@@ -345,7 +368,10 @@ export function AuctionListSection({
                   <input
                     type="date"
                     value={dateTo}
-                    onChange={(e) => setDateTo(e.target.value)}
+                    onChange={(e) => {
+                      setDateTo(e.target.value);
+                      setCurrentPage(1);
+                    }}
                     className="w-full bg-transparent text-sm text-slate-800 focus:outline-none"
                   />
                 </div>
@@ -395,7 +421,10 @@ export function AuctionListSection({
                 <button
                   key={tab.value}
                   type="button"
-                  onClick={() => setActiveTab(tab.value)}
+                  onClick={() => {
+                    setActiveTab(tab.value);
+                    setCurrentPage(1);
+                  }}
                   className={`relative pb-3 text-sm font-medium transition-colors ${
                     isActive
                       ? "text-[#006591]"
@@ -415,7 +444,10 @@ export function AuctionListSection({
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setQuickFilter("all")}
+              onClick={() => {
+                setQuickFilter("all");
+                setCurrentPage(1);
+              }}
               className={`rounded-full border px-4 py-1.5 text-sm font-medium transition-colors ${
                 quickFilter === "all"
                   ? "border-[#006591] bg-[#006591] text-white"
@@ -431,7 +463,10 @@ export function AuctionListSection({
                 <button
                   key={cat.id}
                   type="button"
-                  onClick={() => setQuickFilter(cat.id)}
+                  onClick={() => {
+                    setQuickFilter(cat.id);
+                    setCurrentPage(1);
+                  }}
                   className={`rounded-full border px-4 py-1.5 text-sm font-medium transition-colors ${
                     isActive
                       ? "border-[#006591] bg-[#006591] text-white"
@@ -445,7 +480,10 @@ export function AuctionListSection({
 
             <button
               type="button"
-              onClick={() => setQuickFilter("hot")}
+              onClick={() => {
+                setQuickFilter("hot");
+                setCurrentPage(1);
+              }}
               className={`rounded-full border px-4 py-1.5 text-sm font-medium transition-colors ${
                 quickFilter === "hot"
                   ? "border-[#b91a24] bg-[#b91a24] text-white"
@@ -466,15 +504,67 @@ export function AuctionListSection({
           </p>
         </div>
       ) : (
-        <div
-          className={`${
-            showFilters ? "mt-6" : "mt-0"
-          } grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4`}
-        >
-          {filteredProducts.map((product) => (
-            <AuctionCard key={product.id} product={product} />
-          ))}
-        </div>
+        <>
+          <div
+            className={`${
+              showFilters ? "mt-6" : "mt-0"
+            } grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4`}
+          >
+            {paginatedProducts.map((product) => (
+              <AuctionCard key={product.id} product={product} />
+            ))}
+          </div>
+
+          {totalPages > 1 && (
+            <nav
+              aria-label="Phân trang sản phẩm đấu giá"
+              className="mt-8 flex flex-wrap items-center justify-center gap-2"
+            >
+              <button
+                type="button"
+                onClick={() =>
+                  setCurrentPage((prev) => Math.max(1, prev - 1))
+                }
+                disabled={safeCurrentPage === 1}
+                className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Trước
+              </button>
+
+              {Array.from({ length: totalPages }, (_, index) => index + 1).map(
+                (page) => {
+                  const isActive = page === safeCurrentPage;
+                  return (
+                    <button
+                      key={page}
+                      type="button"
+                      onClick={() => setCurrentPage(page)}
+                      aria-current={isActive ? "page" : undefined}
+                      className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border text-sm font-semibold tabular-nums transition-colors ${
+                        isActive
+                          ? "border-[#006591] bg-[#006591] text-white"
+                          : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                      }`}
+                    >
+                      {page}
+                    </button>
+                  );
+                }
+              )}
+
+              <button
+                type="button"
+                onClick={() =>
+                  setCurrentPage((prev) => Math.min(totalPages, prev + 1))
+                }
+                disabled={safeCurrentPage === totalPages}
+                className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Sau
+              </button>
+            </nav>
+          )}
+        </>
       )}
     </section>
   );
