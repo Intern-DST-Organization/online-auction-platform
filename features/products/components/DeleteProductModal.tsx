@@ -73,9 +73,11 @@ function DeleteProductForm({
         if (result.error) setError(result.error);
         return;
       }
-      onSuccess(result.message ?? 'Đã xóa sản phẩm.');
+      onSuccess(
+        result.message ?? 'Đã chuyển sản phẩm vào thùng rác.',
+      );
     } catch {
-      setError('Đã xảy ra lỗi khi xóa sản phẩm.');
+      setError('Đã xảy ra lỗi khi chuyển sản phẩm vào thùng rác.');
     } finally {
       setSubmitting(false);
     }
@@ -105,19 +107,18 @@ function DeleteProductForm({
             </div>
             <div>
               <h2 className="text-base font-bold text-slate-900">
-                Xác nhận xóa sản phẩm
+                Chuyển vào thùng rác
               </h2>
               <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
                 {singleProduct ? (
-                  'Bạn có chắc chắn muốn xóa sản phẩm này khỏi hệ thống đấu giá? Hành động này không thể hoàn tác.'
+                  'Sản phẩm sẽ được ẩn khỏi danh sách chính và chuyển vào thùng rác. Bạn có thể khôi phục lại bất cứ lúc nào.'
                 ) : (
                   <>
-                    Bạn có chắc chắn muốn xóa{' '}
                     <span className="font-semibold text-red-600">
                       {selectedProducts.length}
                     </span>{' '}
-                    sản phẩm đã chọn khỏi hệ thống đấu giá? Hành động này không
-                    thể hoàn tác.
+                    sản phẩm đã chọn sẽ được chuyển vào thùng rác. Bạn có thể
+                    khôi phục lại bất cứ lúc nào.
                   </>
                 )}
               </p>
@@ -310,10 +311,10 @@ function DeleteProductForm({
             )}
           </div>
 
-          {/* Cảnh báo */}
-          <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50/80 px-3.5 py-2.5 text-xs text-red-700">
+          {/* Ghi chú khôi phục */}
+          <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-800">
             <svg
-              className="mt-0.5 h-4 w-4 shrink-0 text-red-600"
+              className="mt-0.5 h-4 w-4 shrink-0 text-amber-600"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
@@ -321,12 +322,12 @@ function DeleteProductForm({
               strokeLinecap="round"
               strokeLinejoin="round"
             >
-              <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
-              <path d="M12 9v4M12 17h.01" />
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 8v4M12 16h.01" />
             </svg>
             <p className="leading-relaxed">
-              Mọi lịch sử đấu giá và dữ liệu liên quan đến sản phẩm này sẽ bị
-              xóa vĩnh viễn.
+              Đây là xóa mềm: dữ liệu và lịch sử liên quan vẫn được giữ nguyên
+              trong mục <strong>Thùng rác</strong> để có thể khôi phục sau.
             </p>
           </div>
         </div>
@@ -361,7 +362,7 @@ function DeleteProductForm({
               <path d="M19 6l-1 14H6L5 6" />
               <path d="M10 11v6M14 11v6" />
             </svg>
-            {submitting ? 'Đang xóa...' : 'Xóa sản phẩm'}
+            {submitting ? 'Đang chuyển...' : 'Chuyển vào thùng rác'}
           </button>
         </div>
       </div>

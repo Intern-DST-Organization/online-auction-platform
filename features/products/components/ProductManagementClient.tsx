@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import * as yup from 'yup';
 import { ADMIN_BASE_PATH } from '@/lib/admin-path';
+import { restoreProductsAction } from '../actions';
 import {
   APPROVAL_STATUS_META,
   PRICE_RANGE_OPTIONS,
@@ -12,6 +13,7 @@ import {
   type PriceRangeFilter,
   type ProductFilterValues,
   type ProductItem,
+  type ProductViewTab,
   type SellerOption,
 } from '../types';
 import { productFilterSchema } from '../validation';
@@ -27,11 +29,22 @@ interface ProductManagementClientProps {
   total: number;
   page: number;
   pageSize: number;
+  activeTab: ProductViewTab;
+  activeCount: number;
+  trashCount: number;
   initialFilters: ProductFilterValues;
 }
 
 function formatVnd(amount: number): string {
   return `${amount.toLocaleString('vi-VN')} đ`;
+}
+
+function formatDeletedAt(iso: string | null): string {
+  if (!iso) return '—';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '—';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 export function ProductManagementClient({
@@ -41,6 +54,9 @@ export function ProductManagementClient({
   total,
   page,
   pageSize,
+  activeTab,
+  activeCount,
+  trashCount,
   initialFilters,
 }: ProductManagementClientProps) {
   const router = useRouter();
@@ -49,6 +65,7 @@ export function ProductManagementClient({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [restoring, setRestoring] = useState(false);
   const [reviewProduct, setReviewProduct] = useState<ProductItem | null>(null);
   const [editProduct, setEditProduct] = useState<ProductItem | null>(null);
   const [notice, setNotice] = useState<{
@@ -56,6 +73,7 @@ export function ProductManagementClient({
     text: string;
   } | null>(null);
 
+  const isTrashView = activeTab === 'trash';
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const startItem = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const endItem = Math.min(total, page * pageSize);
@@ -68,8 +86,13 @@ export function ProductManagementClient({
     [products, selectedIds],
   );
 
-  const pushQuery = (nextFilters: ProductFilterValues, nextPage = 1) => {
+  const pushQuery = (
+    nextFilters: ProductFilterValues,
+    nextPage = 1,
+    nextTab: ProductViewTab = activeTab,
+  ) => {
     const params = new URLSearchParams();
+    if (nextTab === 'trash') params.set('view', 'trash');
     if (nextFilters.title) params.set('title', nextFilters.title);
     if (nextFilters.categoryId && nextFilters.categoryId !== 'all') {
       params.set('categoryId', nextFilters.categoryId);
@@ -91,13 +114,20 @@ export function ProductManagementClient({
     );
   };
 
+  const handleSwitchTab = (nextTab: ProductViewTab) => {
+    if (nextTab === activeTab) return;
+    setSelectedIds([]);
+    setNotice(null);
+    pushQuery(filters, 1, nextTab);
+  };
+
   const applyFilterImmediately = (patch: Partial<ProductFilterValues>) => {
     const nextFilters: ProductFilterValues = { ...filters, ...patch };
     setFilters(nextFilters);
     setFilterErrors({});
     setNotice(null);
     setSelectedIds([]);
-    pushQuery(nextFilters, 1);
+    pushQuery(nextFilters, 1, activeTab);
   };
 
   const handleFilterSubmit = async (e: React.FormEvent) => {
@@ -119,6 +149,7 @@ export function ProductManagementClient({
           condition: validated.condition,
         },
         1,
+        activeTab,
       );
     } catch (err) {
       if (err instanceof yup.ValidationError) {
@@ -144,7 +175,7 @@ export function ProductManagementClient({
     setFilters(empty);
     setFilterErrors({});
     setSelectedIds([]);
-    pushQuery(empty, 1);
+    pushQuery(empty, 1, activeTab);
   };
 
   const toggleAll = () => {
@@ -159,6 +190,35 @@ export function ProductManagementClient({
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
     );
+  };
+
+  const handleRestore = async (ids: string[]) => {
+    if (ids.length === 0) return;
+    setNotice(null);
+    setRestoring(true);
+    try {
+      const result = await restoreProductsAction({ productIds: ids });
+      if (!result.success) {
+        setNotice({
+          type: 'error',
+          text: result.error ?? 'Không thể khôi phục sản phẩm.',
+        });
+        return;
+      }
+      setSelectedIds([]);
+      setNotice({
+        type: 'success',
+        text: result.message ?? 'Đã khôi phục sản phẩm.',
+      });
+      router.refresh();
+    } catch {
+      setNotice({
+        type: 'error',
+        text: 'Đã xảy ra lỗi khi khôi phục sản phẩm.',
+      });
+    } finally {
+      setRestoring(false);
+    }
   };
 
   const handleModalSuccess = (message: string) => {
@@ -186,29 +246,81 @@ export function ProductManagementClient({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={selectedIds.length === 0}
-            onClick={() => {
-              setNotice(null);
-              setShowDeleteModal(true);
-            }}
-            className="inline-flex h-10 items-center gap-2 rounded-lg border border-red-200 bg-white px-4 text-sm font-medium text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Xóa
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setNotice(null);
-              setShowCreateModal(true);
-            }}
-            className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#006591] px-4 text-sm font-semibold text-white hover:bg-[#004f73]"
-          >
-            <span>+</span>
-            Thêm sản phẩm
-          </button>
+          {isTrashView ? (
+            <button
+              type="button"
+              disabled={selectedIds.length === 0 || restoring}
+              onClick={() => handleRestore(selectedIds)}
+              className="inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {restoring ? 'Đang khôi phục...' : 'Khôi phục đã chọn'}
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                disabled={selectedIds.length === 0}
+                onClick={() => {
+                  setNotice(null);
+                  setShowDeleteModal(true);
+                }}
+                className="inline-flex h-10 items-center gap-2 rounded-lg border border-red-200 bg-white px-4 text-sm font-medium text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Xóa
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setNotice(null);
+                  setShowCreateModal(true);
+                }}
+                className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#006591] px-4 text-sm font-semibold text-white hover:bg-[#004f73]"
+              >
+                <span>+</span>
+                Thêm sản phẩm
+              </button>
+            </>
+          )}
         </div>
+      </div>
+
+      {/* Tabs: Danh sách chính / Thùng rác */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200">
+        <button
+          type="button"
+          onClick={() => handleSwitchTab('active')}
+          className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
+            !isTrashView
+              ? 'border-[#006591] text-[#006591]'
+              : 'border-transparent text-slate-500 hover:text-slate-700'
+          }`}
+        >
+          Danh sách sản phẩm
+          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">
+            {activeCount}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleSwitchTab('trash')}
+          className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
+            isTrashView
+              ? 'border-[#006591] text-[#006591]'
+              : 'border-transparent text-slate-500 hover:text-slate-700'
+          }`}
+        >
+          Thùng rác
+          <span
+            className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+              trashCount > 0
+                ? 'bg-red-100 text-red-700'
+                : 'bg-slate-100 text-slate-600'
+            }`}
+          >
+            {trashCount}
+          </span>
+        </button>
       </div>
 
       {notice && (
@@ -367,20 +479,32 @@ export function ProductManagementClient({
                 <th className="px-4 py-3.5">Chủng loại</th>
                 <th className="px-4 py-3.5">Người đăng</th>
                 <th className="px-4 py-3.5">Giá ban đầu</th>
-                <th className="px-4 py-3.5">Trạng thái duyệt</th>
-                <th className="px-4 py-3.5">Tình trạng</th>
-                <th className="px-4 py-3.5 text-center">Duyệt/Không duyệt</th>
-                <th className="px-4 py-3.5 text-center">Sửa</th>
+                {isTrashView ? (
+                  <>
+                    <th className="px-4 py-3.5">Lý do xóa</th>
+                    <th className="px-4 py-3.5">Ngày xóa</th>
+                    <th className="px-4 py-3.5 text-center">Khôi phục</th>
+                  </>
+                ) : (
+                  <>
+                    <th className="px-4 py-3.5">Trạng thái duyệt</th>
+                    <th className="px-4 py-3.5">Tình trạng</th>
+                    <th className="px-4 py-3.5 text-center">Duyệt</th>
+                    <th className="px-4 py-3.5 text-center">Sửa</th>
+                  </>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 bg-white">
               {products.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={11}
+                    colSpan={isTrashView ? 10 : 11}
                     className="px-4 py-10 text-center text-sm text-slate-500"
                   >
-                    Không tìm thấy sản phẩm nào phù hợp.
+                    {isTrashView
+                      ? 'Thùng rác đang trống.'
+                      : 'Không tìm thấy sản phẩm nào phù hợp.'}
                   </td>
                 </tr>
               ) : (
@@ -422,16 +546,22 @@ export function ProductManagementClient({
                         )}
                       </td>
                       <td className="px-4 py-3.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setNotice(null);
-                            setReviewProduct(product);
-                          }}
-                          className="max-w-55 text-left font-medium text-[#006591] hover:underline"
-                        >
-                          {product.title}
-                        </button>
+                        {isTrashView ? (
+                          <span className="max-w-55 block font-medium text-slate-700">
+                            {product.title}
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNotice(null);
+                              setReviewProduct(product);
+                            }}
+                            className="max-w-55 text-left font-medium text-[#006591] hover:underline"
+                          >
+                            {product.title}
+                          </button>
+                        )}
                       </td>
                       <td className="px-4 py-3.5 text-slate-600">
                         {product.categoryName}
@@ -442,64 +572,88 @@ export function ProductManagementClient({
                       <td className="px-4 py-3.5 font-semibold text-slate-900">
                         {formatVnd(product.startingPrice)}
                       </td>
-                      <td className="px-4 py-3.5">
-                        <span
-                          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${statusMeta.badgeClass}`}
-                        >
-                          {statusMeta.label}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3.5 text-slate-600">
-                        {product.condition}
-                      </td>
-                      <td className="px-4 py-3.5 text-center">
-                        <button
-                          type="button"
-                          aria-label={`Duyệt ${product.title}`}
-                          title="Kiểm duyệt sản phẩm"
-                          onClick={() => {
-                            setNotice(null);
-                            setReviewProduct(product);
-                          }}
-                          className="rounded-lg p-2 text-[#006591] hover:bg-sky-50"
-                        >
-                          <svg
-                            className="h-4 w-4"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          >
-                            <circle cx="12" cy="12" r="9" />
-                            <path d="m9 12 2 2 4-4" />
-                          </svg>
-                        </button>
-                      </td>
-                      <td className="px-4 py-3.5 text-center">
-                        <button
-                          type="button"
-                          aria-label={`Sửa ${product.title}`}
-                          title="Sửa sản phẩm"
-                          onClick={() => {
-                            setNotice(null);
-                            setEditProduct(product);
-                          }}
-                          className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 hover:text-[#006591]"
-                        >
-                          <svg
-                            className="h-4 w-4"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                          >
-                            <path d="M12 20h9" />
-                            <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
-                          </svg>
-                        </button>
-                      </td>
+                      {isTrashView ? (
+                        <>
+                          <td className="max-w-56 px-4 py-3.5 text-xs text-slate-600">
+                            {product.deleteReason || 'Không ghi lý do'}
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3.5 text-xs text-slate-500">
+                            {formatDeletedAt(product.deletedAt)}
+                          </td>
+                          <td className="px-4 py-3.5 text-center">
+                            <button
+                              type="button"
+                              disabled={restoring}
+                              onClick={() => handleRestore([product.id])}
+                              title="Khôi phục sản phẩm"
+                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
+                            >
+                              Khôi phục
+                            </button>
+                          </td>
+                        </>
+                      ) : (
+                        <>
+                          <td className="px-4 py-3.5">
+                            <span
+                              className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${statusMeta.badgeClass}`}
+                            >
+                              {statusMeta.label}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3.5 text-slate-600">
+                            {product.condition}
+                          </td>
+                          <td className="px-4 py-3.5 text-center">
+                            <button
+                              type="button"
+                              aria-label={`Duyệt ${product.title}`}
+                              title="Kiểm duyệt sản phẩm"
+                              onClick={() => {
+                                setNotice(null);
+                                setReviewProduct(product);
+                              }}
+                              className="rounded-lg p-2 text-[#006591] hover:bg-sky-50"
+                            >
+                              <svg
+                                className="h-4 w-4"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              >
+                                <circle cx="12" cy="12" r="9" />
+                                <path d="m9 12 2 2 4-4" />
+                              </svg>
+                            </button>
+                          </td>
+                          <td className="px-4 py-3.5 text-center">
+                            <button
+                              type="button"
+                              aria-label={`Sửa ${product.title}`}
+                              title="Sửa sản phẩm"
+                              onClick={() => {
+                                setNotice(null);
+                                setEditProduct(product);
+                              }}
+                              className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 hover:text-[#006591]"
+                            >
+                              <svg
+                                className="h-4 w-4"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                              >
+                                <path d="M12 20h9" />
+                                <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                              </svg>
+                            </button>
+                          </td>
+                        </>
+                      )}
                     </tr>
                   );
                 })
@@ -525,7 +679,7 @@ export function ProductManagementClient({
             <button
               type="button"
               disabled={page <= 1}
-              onClick={() => pushQuery(filters, page - 1)}
+              onClick={() => pushQuery(filters, page - 1, activeTab)}
               className="h-8 rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40"
             >
               Trước
@@ -537,7 +691,7 @@ export function ProductManagementClient({
             <button
               type="button"
               disabled={page >= totalPages}
-              onClick={() => pushQuery(filters, page + 1)}
+              onClick={() => pushQuery(filters, page + 1, activeTab)}
               className="h-8 rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40"
             >
               Sau

@@ -9,6 +9,7 @@ import type { ApprovalStatus, ProductActionResult } from './types';
 import {
   createProductSchema,
   deleteProductsSchema,
+  restoreProductsSchema,
   reviewProductSchema,
   updateProductSchema,
 } from './validation';
@@ -320,22 +321,69 @@ export async function deleteProductsAction(input: {
     return { success: false, error: 'Dữ liệu không hợp lệ.' };
   }
 
+  const now = new Date().toISOString();
   const admin = createAdminClient();
   const { error } = await admin
     .from('products')
-    .delete()
+    .update({
+      deleted_at: now,
+      delete_reason: validData.reason,
+      updated_at: now,
+    })
     .in('id', validData.productIds);
 
   if (error) {
     return {
       success: false,
-      error: `Không thể xóa sản phẩm: ${error.message}`,
+      error: `Không thể chuyển sản phẩm vào thùng rác: ${error.message}`,
     };
   }
 
   revalidatePath(`${ADMIN_BASE_PATH}/products`);
   return {
     success: true,
-    message: `Đã xóa ${validData.productIds.length} sản phẩm. Lý do: ${validData.reason}`,
+    message: `Đã chuyển ${validData.productIds.length} sản phẩm vào thùng rác. Bạn có thể khôi phục lại bất cứ lúc nào.`,
+  };
+}
+
+export async function restoreProductsAction(input: {
+  productIds: string[];
+}): Promise<ProductActionResult> {
+  const auth = await assertAdmin();
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  let validData: yup.InferType<typeof restoreProductsSchema>;
+  try {
+    validData = await restoreProductsSchema.validate(input, {
+      abortEarly: false,
+    });
+  } catch (err) {
+    if (err instanceof yup.ValidationError) {
+      return { success: false, fieldErrors: mapYupErrors(err) };
+    }
+    return { success: false, error: 'Dữ liệu không hợp lệ.' };
+  }
+
+  const admin = createAdminClient();
+  const { error } = await admin
+    .from('products')
+    .update({
+      deleted_at: null,
+      delete_reason: null,
+      updated_at: new Date().toISOString(),
+    })
+    .in('id', validData.productIds);
+
+  if (error) {
+    return {
+      success: false,
+      error: `Không thể khôi phục sản phẩm: ${error.message}`,
+    };
+  }
+
+  revalidatePath(`${ADMIN_BASE_PATH}/products`);
+  return {
+    success: true,
+    message: `Đã khôi phục ${validData.productIds.length} sản phẩm từ thùng rác.`,
   };
 }

@@ -115,3 +115,11 @@ export const deleteProductsSchema = yup.object({
     .min(5, 'Lý do xóa tối thiểu 5 ký tự.')
     .max(500, 'Lý do xóa tối đa 500 ký tự.'),
 });
+
+export const restoreProductsSchema = yup.object({
+  productIds: yup
+    .array()
+    .of(yup.string().required())
+    .min(1, 'Vui lòng chọn ít nhất 1 sản phẩm để khôi phục.')
+    .required(),
+});
