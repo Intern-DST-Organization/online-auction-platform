@@ -80,7 +80,12 @@ export function ShippingAddressClient({
       }
 
       // Chuyển sang bước 3: Tình trạng đơn hàng
-      router.push('/bid-history');
+      // Chuyển sang bước 3: Hóa đơn (invoice)
+      if (orderIds.length > 0) {
+        router.push(`/invoice?orders=${encodeURIComponent(orderIds.join(','))}`);
+      } else {
+        router.push('/bid-history');
+      }
     });
   };
 
