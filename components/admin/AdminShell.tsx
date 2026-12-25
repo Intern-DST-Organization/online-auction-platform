@@ -23,6 +23,18 @@ const NAV_ITEMS = [
     ),
   },
   {
+    label: 'Quản lý sản phẩm',
+    href: `${ADMIN_BASE_PATH}/products`,
+    exact: false,
+    icon: (
+      <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+        <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+        <path d="m3.27 6.96 8.73 5.05 8.73-5.05" />
+        <path d="M12 22.08V12" />
+      </svg>
+    ),
+  },
+  {
     label: 'Quản lý phiên đấu',
     href: `${ADMIN_BASE_PATH}/auctions`,
     exact: false,
@@ -48,7 +60,7 @@ const NAV_ITEMS = [
     ),
   },
   {
-    label: 'Hỗ trợ khách hàng',
+    label: 'Hỗ trợ thành viên',
     href: `${ADMIN_BASE_PATH}/support`,
     exact: false,
     icon: (
@@ -237,7 +249,7 @@ export function AdminShell({ children }: AdminShellProps) {
       {/* Footer */}
       <footer className="flex flex-col items-center justify-between gap-2 border-t border-slate-200 bg-white px-4 py-4 text-xs text-slate-500 sm:flex-row sm:px-6">
         <span className="font-bold text-[#006591]">BiddingHub</span>
-        <span>© 2024 BiddingHub. All rights reserved.</span>
+        <span>© 2026 BiddingHub. All rights reserved.</span>
         <div className="flex flex-wrap items-center gap-4">
           <Link href="/terms" className="hover:text-slate-900">
             Terms of Service
