@@ -178,9 +178,10 @@ export async function loginUserAction(
 
   const { data: profile, error: profileError } = await supabase
     .from('profiles')
-    .select('is_locked, locked_until, lock_reason')
+    .select('role, is_locked, locked_until, lock_reason')
     .eq('id', authData.user.id)
     .single<{
+      role: string;
       is_locked: boolean;
       locked_until: string | null;
       lock_reason: string | null;
@@ -208,7 +209,9 @@ export async function loginUserAction(
 
   return {
     success: true,
-    data: { redirectTo: '/' },
+    data: {
+      redirectTo: profile.role === 'admin' ? '/ctrl-7x9k2m/transactions' : '/',
+    },
   };
 }
 
