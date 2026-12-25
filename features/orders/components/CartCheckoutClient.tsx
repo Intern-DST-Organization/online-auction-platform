@@ -14,24 +14,17 @@ interface CartCheckoutClientProps {
   items: CartOrderItem[];
 }
 
-const BANKS = ['Vietcombank', 'Techcombank', 'BIDV', 'MB Bank'];
-
 function formatVND(amount: number): string {
   return `${new Intl.NumberFormat('vi-VN').format(amount)} đ`;
 }
 
 export function CartCheckoutClient({ items }: CartCheckoutClientProps) {
   const router = useRouter();
-  // Mặc định chọn tất cả sản phẩm theo SRS
-  const [selectedIds, setSelectedIds] = useState<string[]>(() =>
-    items.map((item) => item.orderId)
-  );
+  // Mặc định chưa tích chọn để hiển thị toàn bộ danh sách sản phẩm đã thắng
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [orderNote, setOrderNote] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | ''>(
-    'cash_office'
-  );
-  const [bankName, setBankName] = useState('');
-  const [cardNumber, setCardNumber] = useState('');
+  const [paymentMethod, setPaymentMethod] =
+    useState<PaymentMethod>('cash_office');
   const [agreedTerms, setAgreedTerms] = useState(false);
 
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -39,22 +32,17 @@ export function CartCheckoutClient({ items }: CartCheckoutClientProps) {
   const [outcomes, setOutcomes] = useState<CheckoutOrderOutcome[]>([]);
   const [isPending, startTransition] = useTransition();
 
-  const allSelected =
-    items.length > 0 && selectedIds.length === items.length;
-
-  const toggleAll = () => {
-    setSelectedIds(allSelected ? [] : items.map((i) => i.orderId));
-    setErrors((prev) => ({ ...prev, orderIds: '' }));
-  };
-
+  // Chỉ cho chọn 1 sản phẩm mỗi lần; bỏ tích sẽ hiện lại toàn bộ
   const toggleItem = (orderId: string) => {
-    setSelectedIds((prev) =>
-      prev.includes(orderId)
-        ? prev.filter((id) => id !== orderId)
-        : [...prev, orderId]
-    );
+    setSelectedIds((prev) => (prev.includes(orderId) ? [] : [orderId]));
     setErrors((prev) => ({ ...prev, orderIds: '' }));
   };
+
+  // Khi đã tích chọn 1 sản phẩm -> ẩn toàn bộ các sản phẩm còn lại
+  const visibleItems = useMemo(() => {
+    if (selectedIds.length === 0) return items;
+    return items.filter((item) => selectedIds.includes(item.orderId));
+  }, [items, selectedIds]);
 
   const summary = useMemo(() => {
     const chosen = items.filter((item) => selectedIds.includes(item.orderId));
@@ -72,18 +60,10 @@ export function CartCheckoutClient({ items }: CartCheckoutClientProps) {
     const nextErrors: Record<string, string> = {};
 
     if (selectedIds.length === 0) {
-      nextErrors.orderIds = 'Không có sản phẩm nào để thanh toán';
+      nextErrors.orderIds = 'Vui lòng chọn 1 sản phẩm để thanh toán';
     }
     if (!paymentMethod) {
       nextErrors.paymentMethod = 'Phải chọn hình thức thanh toán';
-    }
-    if (paymentMethod === 'bank_transfer') {
-      if (!bankName.trim()) {
-        nextErrors.bankName = 'Trường này không được để trống';
-      }
-      if (!cardNumber.trim()) {
-        nextErrors.cardNumber = 'Trường này không được để trống';
-      }
     }
     if (!agreedTerms) {
       nextErrors.agreedTerms = 'Bạn phải đồng ý với các điều khoản mua hàng';
@@ -96,8 +76,6 @@ export function CartCheckoutClient({ items }: CartCheckoutClientProps) {
       const res = await checkoutSelectedOrdersAction({
         orderIds: selectedIds,
         paymentMethod,
-        bankName,
-        cardNumber,
         orderNote,
         agreedTerms,
       });
@@ -105,7 +83,6 @@ export function CartCheckoutClient({ items }: CartCheckoutClientProps) {
       setServerMessage(res.message);
       setOutcomes(res.outcomes);
 
-      // Chuyển sang trang địa chỉ giao hàng với các đơn thanh toán thành công
       const okOrderIds = res.outcomes
         .filter((o: CheckoutOrderOutcome) => o.ok)
         .map((o: CheckoutOrderOutcome) => o.orderId);
@@ -138,20 +115,32 @@ export function CartCheckoutClient({ items }: CartCheckoutClientProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+    <form
+      onSubmit={handleSubmit}
+      className="grid grid-cols-1 gap-6 lg:grid-cols-12"
+    >
       {/* Cột trái */}
       <div className="space-y-5 lg:col-span-8">
         {/* Card danh sách sản phẩm đã trúng */}
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-          <div className="border-b border-slate-200 px-5 py-4">
+          <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
             <h2 className="text-base font-semibold text-slate-900">
               Sản phẩm đã trúng đấu giá
             </h2>
+            {selectedIds.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSelectedIds([])}
+                className="text-xs font-semibold text-sky-700 hover:text-sky-800"
+              >
+                Hiện tất cả ({items.length})
+              </button>
+            )}
           </div>
 
           {/* Mobile card view */}
           <div className="divide-y divide-slate-100 md:hidden">
-            {items.map((item, idx) => {
+            {visibleItems.map((item, idx) => {
               const checked = selectedIds.includes(item.orderId);
               return (
                 <div key={item.orderId} className="space-y-3 p-4">
@@ -173,7 +162,8 @@ export function CartCheckoutClient({ items }: CartCheckoutClientProps) {
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="text-xs text-slate-500">
-                        STT {String(idx + 1).padStart(2, '0')} • {item.productCode}
+                        STT {String(idx + 1).padStart(2, '0')} •{' '}
+                        {item.productCode}
                       </p>
                       <p className="line-clamp-2 text-sm font-semibold text-slate-900">
                         {item.productTitle}
@@ -211,15 +201,7 @@ export function CartCheckoutClient({ items }: CartCheckoutClientProps) {
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-semibold text-slate-600">
                   <th className="px-4 py-3 text-center">STT</th>
-                  <th className="px-3 py-3 text-center">
-                    <input
-                      type="checkbox"
-                      checked={allSelected}
-                      onChange={toggleAll}
-                      aria-label="Chọn tất cả"
-                      className="h-4 w-4 rounded border-slate-300 text-sky-700 focus:ring-sky-600"
-                    />
-                  </th>
+                  <th className="px-3 py-3 text-center">Chọn</th>
                   <th className="px-4 py-3">Sản phẩm</th>
                   <th className="px-3 py-3 text-center">SL</th>
                   <th className="px-3 py-3 text-right">Giá bán</th>
@@ -228,7 +210,7 @@ export function CartCheckoutClient({ items }: CartCheckoutClientProps) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {items.map((item, idx) => {
+                {visibleItems.map((item, idx) => {
                   const checked = selectedIds.includes(item.orderId);
                   return (
                     <tr key={item.orderId} className="hover:bg-slate-50/60">
@@ -308,13 +290,13 @@ export function CartCheckoutClient({ items }: CartCheckoutClientProps) {
           />
         </section>
 
-        {/* Phương thức thanh toán */}
+        {/* Phương thức thanh toán (tạm thời chỉ giữ Nộp tiền mặt tại văn phòng) */}
         <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
           <h2 className="text-base font-semibold text-slate-900">
             Phương thức thanh toán
           </h2>
 
-          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-4 hover:bg-slate-50">
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-sky-600 bg-sky-50/30 p-4">
             <input
               type="radio"
               name="paymentMethod"
@@ -322,12 +304,7 @@ export function CartCheckoutClient({ items }: CartCheckoutClientProps) {
               checked={paymentMethod === 'cash_office'}
               onChange={() => {
                 setPaymentMethod('cash_office');
-                setErrors((prev) => ({
-                  ...prev,
-                  paymentMethod: '',
-                  bankName: '',
-                  cardNumber: '',
-                }));
+                setErrors((prev) => ({ ...prev, paymentMethod: '' }));
               }}
               className="mt-1 h-4 w-4 text-sky-700"
             />
@@ -340,98 +317,6 @@ export function CartCheckoutClient({ items }: CartCheckoutClientProps) {
               </p>
             </div>
           </label>
-
-          <div className="rounded-xl border border-slate-200 p-4">
-            <label className="flex cursor-pointer items-start gap-3">
-              <input
-                type="radio"
-                name="paymentMethod"
-                value="bank_transfer"
-                checked={paymentMethod === 'bank_transfer'}
-                onChange={() => {
-                  setPaymentMethod('bank_transfer');
-                  setErrors((prev) => ({ ...prev, paymentMethod: '' }));
-                }}
-                className="mt-1 h-4 w-4 text-sky-700"
-              />
-              <div>
-                <p className="text-sm font-semibold text-slate-900">
-                  Thanh toán qua ngân hàng
-                </p>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  Chọn ngân hàng liên kết và nhập mã số thẻ.
-                </p>
-              </div>
-            </label>
-
-            {/* Ngân hàng & Mã số thẻ (disable khi chọn tiền mặt) */}
-            <div className="mt-4 space-y-3 pl-7">
-              <div>
-                <p className="mb-1.5 text-xs font-medium text-slate-600">
-                  Ngân hàng
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {BANKS.map((bank) => (
-                    <label
-                      key={bank}
-                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium ${
-                        paymentMethod !== 'bank_transfer'
-                          ? 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400'
-                          : bankName === bank
-                            ? 'border-sky-600 bg-sky-50 text-sky-700'
-                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="bankName"
-                        value={bank}
-                        disabled={paymentMethod !== 'bank_transfer'}
-                        checked={bankName === bank}
-                        onChange={() => {
-                          setBankName(bank);
-                          setErrors((prev) => ({ ...prev, bankName: '' }));
-                        }}
-                        className="sr-only"
-                      />
-                      {bank}
-                    </label>
-                  ))}
-                </div>
-                {errors.bankName && (
-                  <p className="mt-1 text-xs font-medium text-rose-600">
-                    {errors.bankName}
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label
-                  htmlFor="card-number"
-                  className="mb-1 block text-xs font-medium text-slate-600"
-                >
-                  Mã số thẻ
-                </label>
-                <input
-                  id="card-number"
-                  type="text"
-                  disabled={paymentMethod !== 'bank_transfer'}
-                  value={cardNumber}
-                  onChange={(e) => {
-                    setCardNumber(e.target.value);
-                    setErrors((prev) => ({ ...prev, cardNumber: '' }));
-                  }}
-                  placeholder="Nhập mã số thẻ ngân hàng"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-sky-600 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
-                />
-                {errors.cardNumber && (
-                  <p className="mt-1 text-xs font-medium text-rose-600">
-                    {errors.cardNumber}
-                  </p>
-                )}
-              </div>
-            </div>
-          </div>
 
           {errors.paymentMethod && (
             <p className="text-xs font-medium text-rose-600">
@@ -534,7 +419,7 @@ export function CartCheckoutClient({ items }: CartCheckoutClientProps) {
           )}
 
           <p className="text-center text-xs text-slate-400">
-            Mỗi sản phẩm thắng được xử lý thành 1 đơn hàng độc lập.
+            Mỗi sản phẩm thắng được thanh toán riêng theo từng đơn hàng.
           </p>
         </div>
       </aside>
