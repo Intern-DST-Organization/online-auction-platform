@@ -4,6 +4,8 @@ export type ApprovalStatus =
   | 'rejected'
   | 'cancelled';
 
+export type ProductViewTab = 'active' | 'trash';
+
 export type PriceRangeFilter =
   | 'all'
   | 'under_10m'
@@ -87,6 +89,8 @@ export interface ProductItem {
   condition: string;
   imageUrl: string | null;
   createdAt: string;
+  deletedAt: string | null;
+  deleteReason: string | null;
 }
 
 export interface ProductFilterValues {

@@ -7,6 +7,7 @@ import type {
   PriceRangeFilter,
   ProductFilterValues,
   ProductItem,
+  ProductViewTab,
   SellerOption,
 } from '@/features/products/types';
 
@@ -19,6 +20,7 @@ interface PageProps {
     sellerName?: string;
     priceRange?: string;
     condition?: string;
+    view?: string;
     page?: string;
   }>;
 }
@@ -30,6 +32,7 @@ function makeShortCode(id: string): string {
 async function ProductsContent({ searchParams }: PageProps) {
   const params = await searchParams;
   const page = Math.max(1, Number(params.page) || 1);
+  const activeTab: ProductViewTab = params.view === 'trash' ? 'trash' : 'active';
 
   const initialFilters: ProductFilterValues = {
     title: params.title?.trim() ?? '',
@@ -41,13 +44,22 @@ async function ProductsContent({ searchParams }: PageProps) {
 
   const admin = createAdminClient();
 
-  const [categoriesRes, profilesRes, allProductsCountRes] = await Promise.all([
+  const [
+    categoriesRes,
+    profilesRes,
+    activeProductsCountRes,
+    trashCountRes,
+  ] = await Promise.all([
     admin.from('categories').select('id, name, slug').order('name'),
     admin
       .from('profiles')
       .select('id, full_name, email, avatar_url, created_at')
       .order('full_name'),
-    admin.from('products').select('seller_id'),
+    admin.from('products').select('seller_id').is('deleted_at', null),
+    admin
+      .from('products')
+      .select('id', { count: 'exact', head: true })
+      .not('deleted_at', 'is', null),
   ]);
 
   const categories: CategoryOption[] = (categoriesRes.data ?? []).map((c) => ({
@@ -57,12 +69,15 @@ async function ProductsContent({ searchParams }: PageProps) {
   }));
 
   const productCountBySeller = new Map<string, number>();
-  (allProductsCountRes.data ?? []).forEach((row) => {
+  (activeProductsCountRes.data ?? []).forEach((row) => {
     productCountBySeller.set(
       row.seller_id,
       (productCountBySeller.get(row.seller_id) ?? 0) + 1,
     );
   });
+
+  const activeCount = activeProductsCountRes.data?.length ?? 0;
+  const trashCount = trashCountRes.count ?? 0;
 
   const sellers: SellerOption[] = (profilesRes.data ?? []).map((p) => ({
     id: p.id,
@@ -96,10 +111,17 @@ async function ProductsContent({ searchParams }: PageProps) {
     products = [];
     total = 0;
   } else {
-    let query = admin
-      .from('products')
-      .select('*', { count: 'exact' })
-      .order('created_at', { ascending: false });
+    let query = admin.from('products').select('*', { count: 'exact' });
+
+    if (activeTab === 'trash') {
+      query = query
+        .not('deleted_at', 'is', null)
+        .order('deleted_at', { ascending: false });
+    } else {
+      query = query
+        .is('deleted_at', null)
+        .order('created_at', { ascending: false });
+    }
 
     if (initialFilters.title) {
       query = query.ilike('title', `%${initialFilters.title}%`);
@@ -174,6 +196,8 @@ async function ProductsContent({ searchParams }: PageProps) {
         condition: row.condition || 'Mới 100%',
         imageUrl: row.image_url,
         createdAt: row.created_at,
+        deletedAt: row.deleted_at ?? null,
+        deleteReason: row.delete_reason ?? null,
       };
     });
   }
@@ -186,6 +210,9 @@ async function ProductsContent({ searchParams }: PageProps) {
       total={total}
       page={page}
       pageSize={PAGE_SIZE}
+      activeTab={activeTab}
+      activeCount={activeCount}
+      trashCount={trashCount}
       initialFilters={initialFilters}
     />
   );

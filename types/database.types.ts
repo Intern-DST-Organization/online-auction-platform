@@ -124,6 +124,8 @@ export interface Database {
           auction_status: string | null;
           image_url: string | null;
           condition: string | null;
+          deleted_at: string | null;
+          delete_reason: string | null;
         };
         Insert: {
           id?: string;
@@ -144,6 +146,8 @@ export interface Database {
           auction_status?: string | null;
           image_url?: string | null;
           condition?: string | null;
+          deleted_at?: string | null;
+          delete_reason?: string | null;
         };
         Update: {
           id?: string;
@@ -164,6 +168,8 @@ export interface Database {
           auction_status?: string | null;
           image_url?: string | null;
           condition?: string | null;
+          deleted_at?: string | null;
+          delete_reason?: string | null;
         };
         Relationships: [
           {
