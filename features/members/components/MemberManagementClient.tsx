@@ -1,15 +1,17 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import * as yup from 'yup';
 import { ADMIN_BASE_PATH } from '@/lib/admin-path';
+import { restoreMembersAction } from '../actions';
 import { evaluateContributionStatus } from '../contribution-rules';
 import {
   RANK_META,
   type MemberFilterValues,
   type MemberItem,
   type MemberRankFilter,
+  type MemberView,
 } from '../types';
 import { memberFilterSchema } from '../validation';
 import { AdjustContributionPointsModal } from './AdjustContributionPointsModal';
@@ -21,12 +23,15 @@ import { UnlockMemberModal } from './UnlockMemberModal';
 interface MemberManagementClientProps {
   members: MemberItem[];
   total: number;
+  activeTotal: number;
+  trashedTotal: number;
   page: number;
   pageSize: number;
+  view: MemberView;
   initialFilters: MemberFilterValues;
 }
 
-function formatLastLogin(iso: string | null): string {
+function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return 'Chưa đăng nhập';
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '—';
@@ -39,11 +44,24 @@ function formatLastLogin(iso: string | null): string {
   });
 }
 
+function serializeFilters(f: MemberFilterValues): string {
+  return JSON.stringify({
+    memberCode: f.memberCode.trim(),
+    fullName: f.fullName.trim(),
+    address: f.address.trim(),
+    email: f.email.trim(),
+    rank: f.rank,
+  });
+}
+
 export function MemberManagementClient({
   members,
   total,
+  activeTotal,
+  trashedTotal,
   page,
   pageSize,
+  view,
   initialFilters,
 }: MemberManagementClientProps) {
   const router = useRouter();
@@ -55,10 +73,15 @@ export function MemberManagementClient({
   const [showUnlockModal, setShowUnlockModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showAdjustPointsModal, setShowAdjustPointsModal] = useState(false);
+  const [restoringIds, setRestoringIds] = useState<string[]>([]);
   const [notice, setNotice] = useState<{
     type: 'success' | 'error';
     text: string;
   } | null>(null);
+
+  const lastAppliedFiltersRef = useRef<string>(serializeFilters(initialFilters));
+  const isTrashView = view === 'trash';
+  const isBulkRestoring = restoringIds.length > 0;
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const startItem = total === 0 ? 0 : (page - 1) * pageSize + 1;
@@ -75,12 +98,25 @@ export function MemberManagementClient({
   const singleSelectedMember =
     selectedMembers.length === 1 ? selectedMembers[0] : null;
 
-  const pushQuery = (nextFilters: MemberFilterValues, nextPage = 1) => {
+  const pushQuery = (
+    nextFilters: MemberFilterValues,
+    nextPage = 1,
+    nextView: MemberView = view,
+  ) => {
     const params = new URLSearchParams();
-    if (nextFilters.memberCode) params.set('memberCode', nextFilters.memberCode);
-    if (nextFilters.fullName) params.set('fullName', nextFilters.fullName);
-    if (nextFilters.address) params.set('address', nextFilters.address);
-    if (nextFilters.email) params.set('email', nextFilters.email);
+    if (nextView === 'trash') params.set('view', 'trash');
+    if (nextFilters.memberCode.trim()) {
+      params.set('memberCode', nextFilters.memberCode.trim());
+    }
+    if (nextFilters.fullName.trim()) {
+      params.set('fullName', nextFilters.fullName.trim());
+    }
+    if (nextFilters.address.trim()) {
+      params.set('address', nextFilters.address.trim());
+    }
+    if (nextFilters.email.trim()) {
+      params.set('email', nextFilters.email.trim());
+    }
     if (nextFilters.rank && nextFilters.rank !== 'all') {
       params.set('rank', nextFilters.rank);
     }
@@ -92,6 +128,46 @@ export function MemberManagementClient({
     );
   };
 
+  // Tự động lọc khi người dùng gõ hoặc chọn mục (debounce 350ms)
+  useEffect(() => {
+    const serialized = serializeFilters(filters);
+    if (serialized === lastAppliedFiltersRef.current) return;
+
+    const timer = window.setTimeout(async () => {
+      try {
+        const validated = await memberFilterSchema.validate(filters, {
+          abortEarly: false,
+        });
+        setFilterErrors({});
+        const nextFilters: MemberFilterValues = {
+          memberCode: validated.memberCode,
+          fullName: validated.fullName,
+          address: validated.address,
+          email: validated.email,
+          rank: validated.rank as MemberRankFilter,
+        };
+        lastAppliedFiltersRef.current = serializeFilters(nextFilters);
+        setSelectedIds([]);
+        pushQuery(nextFilters, 1, view);
+      } catch (err) {
+        if (err instanceof yup.ValidationError) {
+          const nextErrors: Record<string, string> = {};
+          err.inner.forEach((item) => {
+            if (item.path && !nextErrors[item.path]) {
+              nextErrors[item.path] = item.message;
+            }
+          });
+          setFilterErrors(nextErrors);
+        }
+      }
+    }, 350);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filters, view]);
+
   const handleFilterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setNotice(null);
@@ -101,17 +177,16 @@ export function MemberManagementClient({
         abortEarly: false,
       });
       setFilterErrors({});
+      const nextFilters: MemberFilterValues = {
+        memberCode: validated.memberCode,
+        fullName: validated.fullName,
+        address: validated.address,
+        email: validated.email,
+        rank: validated.rank as MemberRankFilter,
+      };
+      lastAppliedFiltersRef.current = serializeFilters(nextFilters);
       setSelectedIds([]);
-      pushQuery(
-        {
-          memberCode: validated.memberCode,
-          fullName: validated.fullName,
-          address: validated.address,
-          email: validated.email,
-          rank: validated.rank as MemberRankFilter,
-        },
-        1,
-      );
+      pushQuery(nextFilters, 1, view);
     } catch (err) {
       if (err instanceof yup.ValidationError) {
         const nextErrors: Record<string, string> = {};
@@ -133,10 +208,42 @@ export function MemberManagementClient({
       email: '',
       rank: 'all',
     };
+    lastAppliedFiltersRef.current = serializeFilters(empty);
     setFilters(empty);
     setFilterErrors({});
     setSelectedIds([]);
-    pushQuery(empty, 1);
+    pushQuery(empty, 1, view);
+  };
+
+  const handleSwitchView = (nextView: MemberView) => {
+    if (nextView === view) return;
+    setNotice(null);
+    setSelectedIds([]);
+    pushQuery(filters, 1, nextView);
+  };
+
+  const handleRestoreMembers = async (ids: string[]) => {
+    if (ids.length === 0) return;
+    setNotice(null);
+    setRestoringIds(ids);
+    try {
+      const res = await restoreMembersAction(ids);
+      if (!res.success) {
+        setNotice({
+          type: 'error',
+          text: res.error || 'Không thể khôi phục thành viên.',
+        });
+        return;
+      }
+      setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
+      setNotice({
+        type: 'success',
+        text: res.message || 'Đã khôi phục thành viên.',
+      });
+      router.refresh();
+    } finally {
+      setRestoringIds([]);
+    }
   };
 
   const toggleAll = () => {
@@ -179,67 +286,131 @@ export function MemberManagementClient({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={selectedIds.length !== 1}
-            title={
-              selectedIds.length !== 1
-                ? 'Chọn đúng 1 thành viên để điều chỉnh điểm'
-                : 'Cộng/trừ điểm cống hiến'
-            }
-            onClick={() => {
-              setNotice(null);
-              setShowAdjustPointsModal(true);
-            }}
-            className="inline-flex h-10 items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-4 text-sm font-medium text-[#006591] hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Điểm cống hiến
-          </button>
-          <button
-            type="button"
-            disabled={selectedIds.length === 0}
-            onClick={() => {
-              setNotice(null);
-              setShowDeleteModal(true);
-            }}
-            className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Xóa
-          </button>
-          <button
-            type="button"
-            disabled={selectedIds.length === 0}
-            onClick={() => {
-              setNotice(null);
-              setShowLockModal(true);
-            }}
-            className="inline-flex h-10 items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 text-sm font-medium text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Khóa
-          </button>
-          <button
-            type="button"
-            disabled={selectedIds.length === 0}
-            onClick={() => {
-              setNotice(null);
-              setShowUnlockModal(true);
-            }}
-            className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Mở Khóa
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setNotice(null);
-              setShowCreateModal(true);
-            }}
-            className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#006591] px-4 text-sm font-semibold text-white hover:bg-[#004f73]"
-          >
-            <span>+</span>
-            Thêm mới
-          </button>
+          {isTrashView ? (
+            <button
+              type="button"
+              disabled={selectedIds.length === 0 || isBulkRestoring}
+              onClick={() => handleRestoreMembers(selectedIds)}
+              className="inline-flex h-10 items-center justify-center rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-55"
+            >
+              Khôi phục đã chọn
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                disabled={selectedIds.length !== 1}
+                title={
+                  selectedIds.length !== 1
+                    ? 'Chọn đúng 1 thành viên để điều chỉnh điểm'
+                    : 'Cộng/trừ điểm cống hiến'
+                }
+                onClick={() => {
+                  setNotice(null);
+                  setShowAdjustPointsModal(true);
+                }}
+                className="inline-flex h-10 items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-4 text-sm font-medium text-[#006591] hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Điểm cống hiến
+              </button>
+              <button
+                type="button"
+                disabled={selectedIds.length === 0}
+                onClick={() => {
+                  setNotice(null);
+                  setShowDeleteModal(true);
+                }}
+                className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Xóa
+              </button>
+              <button
+                type="button"
+                disabled={selectedIds.length === 0}
+                onClick={() => {
+                  setNotice(null);
+                  setShowLockModal(true);
+                }}
+                className="inline-flex h-10 items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 text-sm font-medium text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Khóa
+              </button>
+              <button
+                type="button"
+                disabled={selectedIds.length === 0}
+                onClick={() => {
+                  setNotice(null);
+                  setShowUnlockModal(true);
+                }}
+                className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Mở Khóa
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setNotice(null);
+                  setShowCreateModal(true);
+                }}
+                className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#006591] px-4 text-sm font-semibold text-white hover:bg-[#004f73]"
+              >
+                <span>+</span>
+                Thêm mới
+              </button>
+            </>
+          )}
         </div>
+      </div>
+
+      {/* Tabs đồng bộ kiểu Quản lý sản phẩm */}
+      <div className="flex items-center gap-6 border-b border-slate-200">
+        <button
+          type="button"
+          onClick={() => handleSwitchView('active')}
+          className={`relative inline-flex items-center gap-2 pb-3 text-sm font-semibold transition-colors ${
+            !isTrashView
+              ? 'text-[#006591]'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <span>Danh sách thành viên</span>
+          <span
+            className={`inline-flex min-w-6 items-center justify-center rounded-full px-1.5 py-0.5 text-xs font-semibold tabular-nums ${
+              !isTrashView
+                ? 'bg-sky-100 text-[#006591]'
+                : 'bg-slate-100 text-slate-600'
+            }`}
+          >
+            {activeTotal}
+          </span>
+          {!isTrashView && (
+            <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#006591]" />
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleSwitchView('trash')}
+          className={`relative inline-flex items-center gap-2 pb-3 text-sm font-semibold transition-colors ${
+            isTrashView
+              ? 'text-[#006591]'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <span>Thùng rác</span>
+          <span
+            className={`inline-flex min-w-6 items-center justify-center rounded-full px-1.5 py-0.5 text-xs font-semibold tabular-nums ${
+              isTrashView
+                ? 'bg-sky-100 text-[#006591]'
+                : 'bg-slate-100 text-slate-600'
+            }`}
+          >
+            {trashedTotal}
+          </span>
+          {isTrashView && (
+            <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#006591]" />
+          )}
+        </button>
       </div>
 
       {notice && (
@@ -345,12 +516,14 @@ export function MemberManagementClient({
             </label>
             <select
               value={filters.rank}
-              onChange={(e) =>
-                setFilters((p) => ({
-                  ...p,
-                  rank: e.target.value as MemberRankFilter,
-                }))
-              }
+              onChange={(e) => {
+                const nextRank = e.target.value as MemberRankFilter;
+                const nextFilters = { ...filters, rank: nextRank };
+                setFilters(nextFilters);
+                lastAppliedFiltersRef.current = serializeFilters(nextFilters);
+                setSelectedIds([]);
+                pushQuery(nextFilters, 1, view);
+              }}
               className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm focus:border-[#006591] focus:outline-none"
             >
               <option value="all">Tất cả xếp hạng</option>
@@ -385,33 +558,56 @@ export function MemberManagementClient({
         <div className="overflow-x-auto">
           <table className="min-w-full divide-y divide-slate-200 text-sm">
             <thead className="bg-slate-50/80 text-left text-xs font-semibold text-slate-600">
-              <tr>
-                <th className="w-10 px-4 py-3.5">
-                  <input
-                    type="checkbox"
-                    checked={allSelected}
-                    onChange={toggleAll}
-                    className="h-4 w-4 rounded border-slate-300 text-[#006591]"
-                  />
-                </th>
-                <th className="px-4 py-3.5">ID</th>
-                <th className="px-4 py-3.5">Tên thành viên</th>
-                <th className="px-4 py-3.5">Địa chỉ</th>
-                <th className="px-4 py-3.5">Xếp hạng</th>
-                <th className="px-4 py-3.5">Email</th>
-                <th className="px-4 py-3.5">SĐT</th>
-                <th className="px-4 py-3.5">Lần đăng nhập cuối</th>
-                <th className="px-4 py-3.5 text-right">Điểm cống hiến</th>
-              </tr>
+              {isTrashView ? (
+                <tr>
+                  <th className="w-10 px-4 py-3.5">
+                    <input
+                      type="checkbox"
+                      checked={allSelected}
+                      onChange={toggleAll}
+                      className="h-4 w-4 rounded border-slate-300 text-[#006591]"
+                    />
+                  </th>
+                  <th className="px-4 py-3.5">ID</th>
+                  <th className="px-4 py-3.5">Tên thành viên</th>
+                  <th className="px-4 py-3.5">Địa chỉ</th>
+                  <th className="px-4 py-3.5">Xếp hạng</th>
+                  <th className="px-4 py-3.5">Email</th>
+                  <th className="px-4 py-3.5">Lý do xóa</th>
+                  <th className="px-4 py-3.5">Ngày xóa</th>
+                  <th className="px-4 py-3.5 text-right">Khôi phục</th>
+                </tr>
+              ) : (
+                <tr>
+                  <th className="w-10 px-4 py-3.5">
+                    <input
+                      type="checkbox"
+                      checked={allSelected}
+                      onChange={toggleAll}
+                      className="h-4 w-4 rounded border-slate-300 text-[#006591]"
+                    />
+                  </th>
+                  <th className="px-4 py-3.5">ID</th>
+                  <th className="px-4 py-3.5">Tên thành viên</th>
+                  <th className="px-4 py-3.5">Địa chỉ</th>
+                  <th className="px-4 py-3.5">Xếp hạng</th>
+                  <th className="px-4 py-3.5">Email</th>
+                  <th className="px-4 py-3.5">SĐT</th>
+                  <th className="px-4 py-3.5">Lần đăng nhập cuối</th>
+                  <th className="px-4 py-3.5 text-right">Điểm cống hiến</th>
+                </tr>
+              )}
             </thead>
             <tbody className="divide-y divide-slate-100 bg-white">
               {members.length === 0 ? (
                 <tr>
                   <td
                     colSpan={9}
-                    className="px-4 py-10 text-center text-sm text-slate-500"
+                    className="px-4 py-12 text-center text-sm text-slate-500"
                   >
-                    Không tìm thấy thành viên nào phù hợp.
+                    {isTrashView
+                      ? 'Thùng rác đang trống.'
+                      : 'Không tìm thấy thành viên nào phù hợp.'}
                   </td>
                 </tr>
               ) : (
@@ -426,6 +622,7 @@ export function MemberManagementClient({
                   const rankInfo = RANK_META[displayRank];
                   const isChecked = selectedIds.includes(member.id);
                   const isNegativePoints = member.contributionPoints < 0;
+                  const isRowRestoring = restoringIds.includes(member.id);
 
                   return (
                     <tr
@@ -433,7 +630,7 @@ export function MemberManagementClient({
                       className={
                         isChecked
                           ? 'bg-sky-50/40'
-                          : isNegativePoints
+                          : isNegativePoints && !isTrashView
                             ? 'bg-red-50/25 hover:bg-red-50/40'
                             : 'hover:bg-slate-50/60'
                       }
@@ -453,7 +650,7 @@ export function MemberManagementClient({
                         <div className="font-semibold text-slate-900">
                           {member.fullName}
                         </div>
-                        {member.isLocked && (
+                        {!isTrashView && member.isLocked && (
                           <span className="mt-0.5 inline-block rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">
                             Đang khóa
                           </span>
@@ -463,7 +660,7 @@ export function MemberManagementClient({
                         {member.address}
                       </td>
                       <td className="px-4 py-3.5">
-                        {evaluation.penalty.shouldWarn ? (
+                        {evaluation.penalty.shouldWarn && !isTrashView ? (
                           <span className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700">
                             <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
                             Cảnh báo
@@ -483,28 +680,52 @@ export function MemberManagementClient({
                       <td className="px-4 py-3.5 text-slate-600">
                         {member.email}
                       </td>
-                      <td className="px-4 py-3.5 text-slate-600">
-                        {member.phone}
-                      </td>
-                      <td className="px-4 py-3.5 text-slate-500">
-                        {formatLastLogin(member.lastLoginAt)}
-                      </td>
-                      <td className="px-4 py-3.5 text-right">
-                        <div
-                          className={`font-semibold ${
-                            isNegativePoints
-                              ? 'text-red-600'
-                              : 'text-slate-900'
-                          }`}
-                        >
-                          {member.contributionPoints.toLocaleString('en-US')}
-                        </div>
-                        {evaluation.penalty.shouldWarn && (
-                          <div className="mt-0.5 text-[11px] font-medium text-red-600">
-                            {evaluation.penalty.penaltyText}
-                          </div>
-                        )}
-                      </td>
+
+                      {isTrashView ? (
+                        <>
+                          <td className="px-4 py-3.5 text-slate-600">
+                            {member.deleteReason || '—'}
+                          </td>
+                          <td className="px-4 py-3.5 text-slate-500">
+                            {formatDateTime(member.deletedAt)}
+                          </td>
+                          <td className="px-4 py-3.5 text-right">
+                            <button
+                              type="button"
+                              disabled={isBulkRestoring}
+                              onClick={() => handleRestoreMembers([member.id])}
+                              className="inline-flex h-8 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              {isRowRestoring ? 'Đang khôi phục...' : 'Khôi phục'}
+                            </button>
+                          </td>
+                        </>
+                      ) : (
+                        <>
+                          <td className="px-4 py-3.5 text-slate-600">
+                            {member.phone}
+                          </td>
+                          <td className="px-4 py-3.5 text-slate-500">
+                            {formatDateTime(member.lastLoginAt)}
+                          </td>
+                          <td className="px-4 py-3.5 text-right">
+                            <div
+                              className={`font-semibold ${
+                                isNegativePoints
+                                  ? 'text-red-600'
+                                  : 'text-slate-900'
+                              }`}
+                            >
+                              {member.contributionPoints.toLocaleString('en-US')}
+                            </div>
+                            {evaluation.penalty.shouldWarn && (
+                              <div className="mt-0.5 text-[11px] font-medium text-red-600">
+                                {evaluation.penalty.penaltyText}
+                              </div>
+                            )}
+                          </td>
+                        </>
+                      )}
                     </tr>
                   );
                 })
@@ -530,7 +751,7 @@ export function MemberManagementClient({
             <button
               type="button"
               disabled={page <= 1}
-              onClick={() => pushQuery(filters, page - 1)}
+              onClick={() => pushQuery(filters, page - 1, view)}
               className="h-8 rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40"
             >
               Trước
@@ -542,7 +763,7 @@ export function MemberManagementClient({
             <button
               type="button"
               disabled={page >= totalPages}
-              onClick={() => pushQuery(filters, page + 1)}
+              onClick={() => pushQuery(filters, page + 1, view)}
               className="h-8 rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40"
             >
               Sau

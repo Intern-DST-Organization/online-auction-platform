@@ -7,6 +7,8 @@ export type MemberRank =
 
 export type MemberRankFilter = 'all' | MemberRank;
 
+export type MemberView = 'active' | 'trash';
+
 export interface MemberItem {
   id: string;
   memberCode: string;
@@ -21,6 +23,8 @@ export interface MemberItem {
   lockedFrom: string | null;
   lockedUntil: string | null;
   lockReason: string | null;
+  deletedAt?: string | null;
+  deleteReason?: string | null;
 }
 
 export interface MemberFilterValues {
