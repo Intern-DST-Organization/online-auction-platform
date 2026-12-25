@@ -80,6 +80,108 @@ export interface Database {
         };
         Relationships: [];
       };
+      categories: {
+        Row: {
+          id: string;
+          name: string;
+          slug: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          slug: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          name?: string;
+          slug?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      products: {
+        Row: {
+          id: string;
+          seller_id: string;
+          category_id: string | null;
+          title: string;
+          description: string | null;
+          starting_price: number;
+          current_price: number | null;
+          bid_step: number;
+          start_time: string | null;
+          end_time: string | null;
+          approval_status: string;
+          reject_reason: string | null;
+          is_hot: boolean;
+          created_at: string;
+          updated_at: string;
+          auction_status: string | null;
+          image_url: string | null;
+          condition: string | null;
+        };
+        Insert: {
+          id?: string;
+          seller_id: string;
+          category_id?: string | null;
+          title: string;
+          description?: string | null;
+          starting_price: number;
+          current_price?: number | null;
+          bid_step: number;
+          start_time?: string | null;
+          end_time?: string | null;
+          approval_status?: string;
+          reject_reason?: string | null;
+          is_hot?: boolean;
+          created_at?: string;
+          updated_at?: string;
+          auction_status?: string | null;
+          image_url?: string | null;
+          condition?: string | null;
+        };
+        Update: {
+          id?: string;
+          seller_id?: string;
+          category_id?: string | null;
+          title?: string;
+          description?: string | null;
+          starting_price?: number;
+          current_price?: number | null;
+          bid_step?: number;
+          start_time?: string | null;
+          end_time?: string | null;
+          approval_status?: string;
+          reject_reason?: string | null;
+          is_hot?: boolean;
+          created_at?: string;
+          updated_at?: string;
+          auction_status?: string | null;
+          image_url?: string | null;
+          condition?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'products_seller_id_fkey';
+            columns: ['seller_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'products_category_id_fkey';
+            columns: ['category_id'];
+            isOneToOne: false;
+            referencedRelation: 'categories';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       contribution_point_logs: {
         Row: {
           id: string;
