@@ -44,6 +44,8 @@ export interface AuctionBid {
 export interface AuctionComment {
   id: string;
   userId: string;
+  userName: string;
+  userAvatarUrl: string | null;
   content: string;
   createdAt: string;
 }
