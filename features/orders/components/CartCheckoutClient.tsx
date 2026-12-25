@@ -105,11 +105,15 @@ export function CartCheckoutClient({ items }: CartCheckoutClientProps) {
       setServerMessage(res.message);
       setOutcomes(res.outcomes);
 
-      // Nếu tất cả đơn đã chọn đều thành công -> chuyển sang trang thông tin nhận hàng
-      const allOk =
-        res.outcomes.length > 0 && res.outcomes.every((o) => o.ok);
-      if (allOk) {
-        router.push('/bid-history');
+      // Chuyển sang trang địa chỉ giao hàng với các đơn thanh toán thành công
+      const okOrderIds = res.outcomes
+        .filter((o: CheckoutOrderOutcome) => o.ok)
+        .map((o: CheckoutOrderOutcome) => o.orderId);
+
+      if (okOrderIds.length > 0) {
+        router.push(
+          `/shipping-address?orders=${encodeURIComponent(okOrderIds.join(','))}`
+        );
       }
     });
   };
