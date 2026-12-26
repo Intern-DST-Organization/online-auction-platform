@@ -33,6 +33,8 @@ export interface Database {
           locked_from: string | null;
           last_login_at: string | null;
           email: string | null;
+          deleted_at: string | null;
+          delete_reason: string | null;
         };
         Insert: {
           id: string;
@@ -55,6 +57,8 @@ export interface Database {
           locked_from?: string | null;
           last_login_at?: string | null;
           email?: string | null;
+          deleted_at?: string | null;
+          delete_reason?: string | null;
         };
         Update: {
           id?: string;
@@ -77,6 +81,8 @@ export interface Database {
           locked_from?: string | null;
           last_login_at?: string | null;
           email?: string | null;
+          deleted_at?: string | null;
+          delete_reason?: string | null;
         };
         Relationships: [];
       };

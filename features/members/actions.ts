@@ -277,24 +277,97 @@ export async function deleteMembersAction(
   }
 
   const admin = createAdminClient();
+  const nowIso = new Date().toISOString();
+
+  const { error } = await admin
+    .from('profiles')
+    .update({
+      deleted_at: nowIso,
+      delete_reason: validData.reason,
+      updated_at: nowIso,
+    })
+    .in('id', validData.memberIds);
+
+  if (error) {
+    return {
+      success: false,
+      error: `Không thể chuyển thành viên vào thùng rác: ${error.message}`,
+    };
+  }
+
+  revalidatePath(`${ADMIN_BASE_PATH}/members`);
+  return {
+    success: true,
+    message: `Đã chuyển ${validData.memberIds.length} thành viên vào thùng rác. Lý do: ${validData.reason}`,
+  };
+}
+
+export async function restoreMembersAction(
+  memberIds: string[],
+): Promise<MemberActionResult> {
+  const auth = await assertAdmin();
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  if (!Array.isArray(memberIds) || memberIds.length === 0) {
+    return { success: false, error: 'Vui lòng chọn thành viên cần khôi phục.' };
+  }
+
+  const admin = createAdminClient();
+  const { error } = await admin
+    .from('profiles')
+    .update({
+      deleted_at: null,
+      delete_reason: null,
+      updated_at: new Date().toISOString(),
+    })
+    .in('id', memberIds);
+
+  if (error) {
+    return {
+      success: false,
+      error: `Không thể khôi phục thành viên: ${error.message}`,
+    };
+  }
+
+  revalidatePath(`${ADMIN_BASE_PATH}/members`);
+  return {
+    success: true,
+    message: `Đã khôi phục ${memberIds.length} thành viên.`,
+  };
+}
+
+export async function permanentDeleteMembersAction(
+  memberIds: string[],
+): Promise<MemberActionResult> {
+  const auth = await assertAdmin();
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  if (!Array.isArray(memberIds) || memberIds.length === 0) {
+    return {
+      success: false,
+      error: 'Vui lòng chọn thành viên cần xóa vĩnh viễn.',
+    };
+  }
+
+  const admin = createAdminClient();
   const results = await Promise.all(
-    validData.memberIds.map((id) => admin.auth.admin.deleteUser(id)),
+    memberIds.map((id) => admin.auth.admin.deleteUser(id)),
   );
 
   const failed = results.find((r) => r.error);
   if (failed?.error) {
     return {
       success: false,
-      error: `Có lỗi khi xóa thành viên: ${failed.error.message}`,
+      error: `Có lỗi khi xóa vĩnh viễn thành viên: ${failed.error.message}`,
     };
   }
 
-  await admin.from('profiles').delete().in('id', validData.memberIds);
+  await admin.from('profiles').delete().in('id', memberIds);
 
   revalidatePath(`${ADMIN_BASE_PATH}/members`);
   return {
     success: true,
-    message: `Đã xóa ${validData.memberIds.length} thành viên. Lý do: ${validData.reason}`,
+    message: `Đã xóa vĩnh viễn ${memberIds.length} thành viên.`,
   };
 }
 

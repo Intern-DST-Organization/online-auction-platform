@@ -6,6 +6,7 @@ import { getMembers } from '@/features/members/queries';
 import type {
   MemberFilterValues,
   MemberRankFilter,
+  MemberView,
 } from '@/features/members/types';
 
 interface MembersPageProps {
@@ -48,6 +49,8 @@ export default async function MembersPage({ searchParams }: MembersPageProps) {
 
   const params = await searchParams;
   const page = Number(readParam(params.page)) || 1;
+  const view: MemberView =
+    readParam(params.view) === 'trash' ? 'trash' : 'active';
   const filters: MemberFilterValues = {
     memberCode: readParam(params.memberCode),
     fullName: readParam(params.fullName),
@@ -56,15 +59,18 @@ export default async function MembersPage({ searchParams }: MembersPageProps) {
     rank: (readParam(params.rank) || 'all') as MemberRankFilter,
   };
 
-  const result = await getMembers(filters, page, 5);
+  const result = await getMembers(filters, page, 4, view);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       <MemberManagementClient
         members={result.members}
         total={result.total}
+        activeTotal={result.activeTotal}
+        trashedTotal={result.trashedTotal}
         page={result.page}
         pageSize={result.pageSize}
+        view={view}
         initialFilters={filters}
       />
     </div>
