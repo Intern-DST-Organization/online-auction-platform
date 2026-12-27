@@ -24,6 +24,12 @@ export interface UpdateAvatarResult {
   error?: string;
 }
 
+export interface CancelSellingRegistrationResult {
+  success: boolean;
+  message?: string;
+  error?: string;
+}
+
 export async function updateProfileAction(
   values: ProfileFormValues
 ): Promise<UpdateProfileResult> {
@@ -116,7 +122,8 @@ export async function updateProfileAction(
     );
     return {
       success: false,
-      error: "Không thể lưu thông tin cá nhân. Vui lòng thử lại hoặc liên hệ hỗ trợ.",
+      error:
+        "Không thể lưu thông tin cá nhân. Vui lòng thử lại hoặc liên hệ hỗ trợ.",
     };
   }
 
@@ -292,4 +299,54 @@ export async function signOutAction() {
   const supabase = await createClient();
   await supabase.auth.signOut();
   redirect("/login");
+}
+
+export async function cancelSellingRegistrationAction(
+  productId: string,
+  reason?: string
+): Promise<CancelSellingRegistrationResult> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { success: false, error: "Phiên đăng nhập đã hết hạn." };
+  }
+
+  const trimmedReason = reason?.trim();
+  const nowIso = new Date().toISOString();
+
+  const { data: updatedRows, error } = await supabase
+    .from("products")
+    .update({
+      deleted_at: nowIso,
+      delete_reason: trimmedReason
+        ? `Người bán tự hủy đăng ký: ${trimmedReason}`
+        : "Người bán tự hủy đăng ký",
+      updated_at: nowIso,
+    })
+    .eq("id", productId)
+    .eq("seller_id", user.id)
+    .in("approval_status", ["pending", "pending_review"])
+    .is("deleted_at", null)
+    .select("id");
+
+  if (error) {
+    return {
+      success: false,
+      error: `Không thể hủy đăng ký: ${error.message}`,
+    };
+  }
+
+  if (!updatedRows || updatedRows.length === 0) {
+    return {
+      success: false,
+      error:
+        "Không thể hủy sản phẩm (có thể sản phẩm đã được duyệt, đã bị hủy trước đó hoặc không thuộc quyền sở hữu của bạn).",
+    };
+  }
+
+  revalidatePath("/profile");
+  return { success: true, message: "Đã hủy đăng ký bán sản phẩm." };
 }

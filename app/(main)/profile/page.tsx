@@ -6,6 +6,7 @@ import {
   ProfileForm,
   type ProfileNotice,
 } from "@/features/profile/components/ProfileForm";
+import { getMySellingHistory } from "@/features/profile/queries";
 import type { ProfileData } from "@/features/profile/validation";
 
 type SearchParams = Promise<{
@@ -76,13 +77,16 @@ async function ProfileContent({
     redirect("/login");
   }
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select(
-      "username, full_name, date_of_birth, national_id, phone, address, avatar_url, created_at"
-    )
-    .eq("id", user.id)
-    .maybeSingle();
+  const [{ data: profile }, sellingHistory] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select(
+        "username, full_name, date_of_birth, national_id, phone, address, avatar_url, created_at"
+      )
+      .eq("id", user.id)
+      .maybeSingle(),
+    getMySellingHistory(),
+  ]);
 
   const createdYear = profile?.created_at ?? user.created_at;
   const memberSince = createdYear
@@ -101,7 +105,13 @@ async function ProfileContent({
     memberSince,
   };
 
-  return <ProfileForm initialData={initialData} initialNotice={initialNotice} />;
+  return (
+    <ProfileForm
+      initialData={initialData}
+      initialNotice={initialNotice}
+      sellingHistory={sellingHistory}
+    />
+  );
 }
 
 export default function ProfilePage({
