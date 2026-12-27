@@ -11,7 +11,7 @@ export default async function AdminSupportPage() {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user) redirect('/admin/login');
+  if (!user) redirect('/login');
 
   const { data: profile } = await supabase
     .from('profiles')
@@ -19,7 +19,7 @@ export default async function AdminSupportPage() {
     .eq('id', user.id)
     .maybeSingle<{ role: string }>();
 
-  if (profile?.role !== 'admin') redirect('/admin/login');
+  if (profile?.role !== 'admin') redirect('/login');
 
   return <AdminInbox />;
 }
