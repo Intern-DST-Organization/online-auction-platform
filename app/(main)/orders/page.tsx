@@ -12,7 +12,7 @@ async function CartContent() {
   ]);
 
   if (items === null) {
-    redirect('/login?next=/cart');
+    redirect('/login?next=/orders');
   }
 
   return <CartCheckoutClient items={items} gateways={gateways} />;
