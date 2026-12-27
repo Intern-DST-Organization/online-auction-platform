@@ -622,9 +622,17 @@ export function AuctionDetailClient({
                 </button>
 
                 {(eligibilityError || bidError) && (
-                  <p role="alert" className="text-xs font-medium text-[#b91a24]">
-                    {bidError || eligibilityError}
-                  </p>
+                  <div role="alert" className="text-xs font-medium text-[#b91a24] space-y-1">
+                    <p>{bidError || eligibilityError}</p>
+                    {(bidError || eligibilityError).includes('18 tuổi') && (
+                      <Link
+                        href="/profile"
+                        className="inline-block font-semibold text-[#006591] underline hover:text-[#004c6e]"
+                      >
+                        Cập nhật ngày sinh trong Hồ sơ ngay →
+                      </Link>
+                    )}
+                  </div>
                 )}
               </div>
             </form>
