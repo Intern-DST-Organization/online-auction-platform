@@ -10,10 +10,12 @@ import {
   adminLoginSchema,
   forgotPasswordSchema,
   registerSchema,
+  resetPasswordSchema,
   userLoginSchema,
   type AdminLoginInput,
   type ForgotPasswordInput,
   type RegisterInput,
+  type ResetPasswordInput,
   type UserLoginInput,
 } from './schemas';
 
@@ -359,5 +361,57 @@ export async function forgotPasswordAction(
       message:
         'Nếu email tồn tại trong hệ thống, hướng dẫn khôi phục mật khẩu đã được gửi tới hộp thư của bạn.',
     },
+  };
+}
+
+export async function resetPasswordAction(
+  payload: ResetPasswordInput,
+): Promise<ActionResult<{ redirectTo: string }>> {
+  let validated: ResetPasswordInput;
+  try {
+    validated = await resetPasswordSchema.validate(payload, { abortEarly: false });
+  } catch (err) {
+    if (err instanceof yup.ValidationError) {
+      const fieldErrors: Record<string, string[]> = {};
+      for (const issue of err.inner) {
+        const key = issue.path ?? 'form';
+        fieldErrors[key] = [...(fieldErrors[key] ?? []), issue.message];
+      }
+      return {
+        success: false,
+        error: 'Vui lòng kiểm tra lại mật khẩu mới.',
+        fieldErrors,
+      };
+    }
+    return { success: false, error: 'Dữ liệu đặt lại mật khẩu không hợp lệ.' };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return {
+      success: false,
+      error:
+        'Phiên khôi phục mật khẩu đã hết hạn hoặc không hợp lệ. Vui lòng gửi lại yêu cầu.',
+    };
+  }
+
+  const { error } = await supabase.auth.updateUser({
+    password: validated.password,
+  });
+
+  if (error) {
+    return {
+      success: false,
+      error: error.message || 'Không thể cập nhật mật khẩu. Vui lòng thử lại.',
+    };
+  }
+
+  return {
+    success: true,
+    data: { redirectTo: '/login' },
   };
 }
