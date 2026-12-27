@@ -104,3 +104,20 @@ export const forgotPasswordSchema = yup.object({
 });
 
 export type ForgotPasswordInput = yup.InferType<typeof forgotPasswordSchema>;
+
+export const resetPasswordSchema = yup.object({
+  password: yup
+    .string()
+    .min(8, 'Mật khẩu phải có tối thiểu 8 ký tự.')
+    .matches(/[a-z]/, 'Mật khẩu phải có chữ thường.')
+    .matches(/[A-Z]/, 'Mật khẩu phải có chữ hoa.')
+    .matches(/\d/, 'Mật khẩu phải có ít nhất 1 chữ số.')
+    .matches(/[^A-Za-z0-9]/, 'Mật khẩu phải có ít nhất 1 ký tự đặc biệt.')
+    .required('Vui lòng nhập mật khẩu mới.'),
+  confirmPassword: yup
+    .string()
+    .oneOf([yup.ref('password')], 'Mật khẩu xác nhận không khớp.')
+    .required('Vui lòng nhập lại mật khẩu mới.'),
+});
+
+export type ResetPasswordInput = yup.InferType<typeof resetPasswordSchema>;
