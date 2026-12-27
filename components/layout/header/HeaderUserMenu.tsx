@@ -124,7 +124,7 @@ export function HeaderUserMenu({ user, onSignOut }: HeaderUserMenuProps) {
           avatarUrl={user.avatarUrl}
           size="sm"
         />
-        <span className="max-w-[120px] truncate font-medium text-on-surface xl:max-w-[150px]">
+        <span className="max-w-30 truncate font-medium text-on-surface xl:max-w-37.5">
           {user.displayName}
         </span>
         <ChevronDownIcon
@@ -167,6 +167,26 @@ export function HeaderUserMenu({ user, onSignOut }: HeaderUserMenuProps) {
             >
               <UserIcon className="h-4 w-4 shrink-0" />
               <span>{HEADER_COPY.profileLabel}</span>
+            </Link>
+
+            <Link
+              href="/profile?tab=sales-history"
+              role="menuitem"
+              onClick={() => setIsOpen(false)}
+              className="flex items-center gap-2.5 px-4 py-2 text-sm text-on-surface-variant transition-colors hover:bg-surface-low hover:text-primary"
+            >
+              <svg
+                className="h-4 w-4 shrink-0"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                aria-hidden="true"
+              >
+                <path d="M3 9h18l-1-5H4L3 9Z" />
+                <path d="M5 9v10h14V9" />
+              </svg>
+              <span>Lịch sử đăng ký bán hàng</span>
             </Link>
 
             <Link

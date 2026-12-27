@@ -67,6 +67,8 @@ async function ProfileContent({
     getFirstParam(resolvedParams.error),
     getFirstParam(resolvedParams.notice)
   );
+  const tabParam = getFirstParam(resolvedParams.tab);
+  const initialTab = tabParam === "sales-history" ? "sales-history" : "info";
 
   const supabase = await createClient();
   const {
@@ -107,9 +109,11 @@ async function ProfileContent({
 
   return (
     <ProfileForm
+      key={initialTab}
       initialData={initialData}
       initialNotice={initialNotice}
       sellingHistory={sellingHistory}
+      initialTab={initialTab}
     />
   );
 }
