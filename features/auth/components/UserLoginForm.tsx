@@ -51,10 +51,18 @@ export function UserLoginForm() {
     (state?.success === false ? state.fieldErrors?.password?.[0] : undefined);
 
   return (
-    <div className="flex-1 flex flex-col bg-[#f9f9f9] text-[#1a1c1c]">
-      {/* Main */}
-      <main className="flex-1 flex items-center justify-center px-4 py-8">
-        <div className="w-full max-w-md bg-white rounded-2xl border border-[#bec8d2]/70 shadow-sm p-6 sm:p-8">
+    <div className="flex-1 flex flex-col items-center justify-center bg-[#f9f9f9] px-4 py-10 text-[#1a1c1c]">
+      <Link
+        href="/"
+        className="mb-6 flex items-center gap-2 text-lg font-bold tracking-tight text-[#1a1c1c]"
+      >
+        <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#006591] text-sm font-bold text-white">
+          A
+        </span>
+        <span>AuctionHub</span>
+      </Link>
+
+      <div className="w-full max-w-md rounded-2xl border border-[#bec8d2]/70 bg-white p-6 shadow-sm sm:p-8">
           {/* Segmented Tabs */}
           <div className="grid grid-cols-2 rounded-xl bg-[#eeeeee] p-1 mb-6">
             <span className="text-center py-2 text-sm font-semibold rounded-lg bg-white text-[#006591] shadow-xs">
@@ -183,15 +191,14 @@ export function UserLoginForm() {
           </div>
 
           <GoogleAuthButton label="Đăng nhập bằng Google" />
+      </div>
 
-          <p className="mt-6 text-center text-sm text-[#3e4850]">
-            Chưa có tài khoản?{' '}
-            <Link href="/register" className="font-semibold text-[#006591] hover:underline">
-              Đăng ký tài khoản
-            </Link>
-          </p>
-        </div>
-      </main>
+      <Link
+        href="/"
+        className="mt-5 text-xs text-[#6e7881] hover:text-[#1a1c1c]"
+      >
+        Về trang chủ
+      </Link>
     </div>
   );
 }
