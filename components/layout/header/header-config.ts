@@ -26,6 +26,10 @@ export const HEADER_NAV_ITEMS: readonly HeaderNavItem[] = [
     href: '/categories',
   },
   {
+    label: 'Đăng bán',
+    href: '/sell',
+  },
+  {
     label: 'Hướng dẫn',
     href: '/guide',
   },
