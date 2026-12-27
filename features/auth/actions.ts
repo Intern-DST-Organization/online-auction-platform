@@ -7,6 +7,10 @@ import { createClient } from '@/lib/supabase/server';
 import { DEFAULT_CONTRIBUTION_POINTS } from '@/features/members/contribution-rules';
 import type { ActionResult } from '@/types/common';
 import {
+  sendPasswordChangedNoticeEmail,
+  sendPasswordRecoveryEmail,
+} from './email';
+import {
   adminLoginSchema,
   forgotPasswordSchema,
   registerSchema,
@@ -338,21 +342,59 @@ export async function forgotPasswordAction(
   }
 
   const supabase = await createClient();
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000';
+  const admin = createAdminClient();
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000').replace(/\/$/, '');
+  const redirectTo = `${appUrl}/auth/callback?next=/reset-password`;
 
-  // BR-AUTH-06: Gửi link đặt lại mật khẩu qua Supabase Auth
-  const { error } = await supabase.auth.resetPasswordForEmail(
-    validatedData.email,
-    {
-      redirectTo: `${appUrl}/auth/callback?next=/reset-password`,
-    },
-  );
+  // BR-AUTH-06: Sinh recovery link qua Supabase Admin & gửi bằng Nodemailer (fallback về Supabase mailer nếu chưa cấu hình SMTP)
+  const { data: linkData, error: linkError } = await admin.auth.admin.generateLink({
+    type: 'recovery',
+    email: validatedData.email,
+    options: { redirectTo },
+  });
 
-  if (error) {
-    return {
-      success: false,
-      error: 'Không thể gửi email khôi phục mật khẩu. Vui lòng thử lại sau.',
-    };
+  if (linkError) {
+    // Không tiết lộ email có tồn tại hay không; chỉ báo lỗi nếu lỗi hệ thống khác ngoài user_not_found
+    if (linkError.code === 'user_not_found' || /not found/i.test(linkError.message)) {
+      return {
+        success: true,
+        data: {
+          message:
+            'Nếu email tồn tại trong hệ thống, hướng dẫn khôi phục mật khẩu đã được gửi tới hộp thư của bạn.',
+        },
+      };
+    }
+
+    const { error: fallbackError } = await supabase.auth.resetPasswordForEmail(
+      validatedData.email,
+      { redirectTo },
+    );
+    if (fallbackError) {
+      return {
+        success: false,
+        error: 'Không thể gửi email khôi phục mật khẩu. Vui lòng thử lại sau.',
+      };
+    }
+  } else if (linkData?.properties?.hashed_token || linkData?.properties?.action_link) {
+    const recoveryUrl = linkData.properties.hashed_token
+      ? `${appUrl}/auth/callback?next=/reset-password&token_hash=${encodeURIComponent(linkData.properties.hashed_token)}&type=recovery`
+      : linkData.properties.action_link;
+
+    try {
+      const mailResult = await sendPasswordRecoveryEmail({
+        email: validatedData.email,
+        resetUrl: recoveryUrl,
+      });
+      if (mailResult.skipped) {
+        await supabase.auth.resetPasswordForEmail(validatedData.email, { redirectTo });
+      }
+    } catch (mailErr) {
+      console.error('[auth] sendPasswordRecoveryEmail error:', mailErr);
+      return {
+        success: false,
+        error: 'Không thể gửi email khôi phục mật khẩu. Vui lòng thử lại sau.',
+      };
+    }
   }
 
   return {
@@ -408,6 +450,12 @@ export async function resetPasswordAction(
       success: false,
       error: error.message || 'Không thể cập nhật mật khẩu. Vui lòng thử lại.',
     };
+  }
+
+  if (user.email) {
+    await sendPasswordChangedNoticeEmail({ email: user.email }).catch((mailErr) => {
+      console.error('[auth] sendPasswordChangedNoticeEmail error:', mailErr);
+    });
   }
 
   return {

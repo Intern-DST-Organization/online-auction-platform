@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import * as yup from "yup";
 import { createClient } from "@/lib/supabase/server";
 import { uploadImageToCloudinary } from "@/lib/cloudinary";
+import { sendPasswordChangedNoticeEmail } from "@/features/auth/email";
 import { profileSchema, type ProfileFormValues } from "./validation";
 
 const ALLOWED_AVATAR_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -186,6 +187,12 @@ export async function updateProfileAction(
     }
 
     passwordChanged = true;
+    await sendPasswordChangedNoticeEmail({
+      email: user.email,
+      fullName: values.fullName,
+    }).catch((mailErr) => {
+      console.error("[profile] sendPasswordChangedNoticeEmail error:", mailErr);
+    });
   }
 
   const messages: string[] = ["Đã lưu thông tin cá nhân."];
