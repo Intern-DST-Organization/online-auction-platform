@@ -18,6 +18,13 @@ const PRODUCT_BUCKET = 'product-images';
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
 
+const permanentlyDeleteProductsSchema = yup.object({
+  productIds: yup
+    .array(yup.string().required())
+    .min(1, 'Vui lòng chọn ít nhất một sản phẩm để xóa vĩnh viễn.')
+    .required(),
+});
+
 async function assertAdmin() {
   const supabase = await createClient();
   const {
@@ -385,5 +392,144 @@ export async function restoreProductsAction(input: {
   return {
     success: true,
     message: `Đã khôi phục ${validData.productIds.length} sản phẩm từ thùng rác.`,
+  };
+}
+
+export async function permanentlyDeleteProductsAction(input: {
+  productIds: string[];
+}): Promise<ProductActionResult> {
+  const auth = await assertAdmin();
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  let validData: yup.InferType<typeof permanentlyDeleteProductsSchema>;
+  try {
+    validData = await permanentlyDeleteProductsSchema.validate(input, {
+      abortEarly: false,
+    });
+  } catch (err) {
+    if (err instanceof yup.ValidationError) {
+      return { success: false, fieldErrors: mapYupErrors(err) };
+    }
+    return { success: false, error: 'Dữ liệu không hợp lệ.' };
+  }
+
+  const uniqueIds = Array.from(new Set(validData.productIds));
+  const admin = createAdminClient();
+
+  // 1. Chỉ cho phép xóa vĩnh viễn sản phẩm đang ở trong thùng rác
+  const { data: trashProducts, error: fetchError } = await admin
+    .from('products')
+    .select('id, title, deleted_at')
+    .in('id', uniqueIds)
+    .not('deleted_at', 'is', null);
+
+  if (fetchError) {
+    return {
+      success: false,
+      error: `Không thể kiểm tra sản phẩm: ${fetchError.message}`,
+    };
+  }
+
+  if (!trashProducts || trashProducts.length === 0) {
+    return {
+      success: false,
+      error: 'Không tìm thấy sản phẩm hợp lệ trong thùng rác để xóa vĩnh viễn.',
+    };
+  }
+
+  const trashIds = trashProducts.map((item) => item.id);
+  const titleMap = new Map(trashProducts.map((item) => [item.id, item.title]));
+
+  // 2. Chặn xóa sản phẩm đã có lượt đấu giá (bids) hoặc đơn hàng (orders)
+  const [bidsRes, ordersRes] = await Promise.all([
+    admin.from('bids').select('product_id').in('product_id', trashIds),
+    admin.from('orders').select('product_id').in('product_id', trashIds),
+  ]);
+
+  if (bidsRes.error) {
+    return {
+      success: false,
+      error: `Không thể kiểm tra lịch sử đấu giá: ${bidsRes.error.message}`,
+    };
+  }
+
+  if (ordersRes.error) {
+    return {
+      success: false,
+      error: `Không thể kiểm tra đơn hàng liên quan: ${ordersRes.error.message}`,
+    };
+  }
+
+  const bidRows = (bidsRes.data ?? []) as Array<{ product_id: string | null }>;
+  const orderRows = (ordersRes.data ?? []) as Array<{
+    product_id: string | null;
+  }>;
+
+  const blockedIds = new Set<string>();
+  for (const row of bidRows) {
+    if (row.product_id) blockedIds.add(row.product_id);
+  }
+  for (const row of orderRows) {
+    if (row.product_id) blockedIds.add(row.product_id);
+  }
+
+  if (blockedIds.size > 0) {
+    const blockedTitles = Array.from(blockedIds)
+      .map((id) => `"${titleMap.get(id) ?? id}"`)
+      .join(', ');
+
+    return {
+      success: false,
+      error: `Không thể xóa vĩnh viễn vì đã phát sinh lượt đấu giá hoặc đơn hàng: ${blockedTitles}. Vui lòng giữ lại trong thùng rác.`,
+    };
+  }
+
+  // 3. Dọn dữ liệu phụ thuộc (comments, auction_notifications) để tránh lỗi khóa ngoại
+  const [deleteCommentsRes, deleteNotificationsRes] = await Promise.all([
+    admin.from('comments').delete().in('product_id', trashIds),
+    admin.from('auction_notifications').delete().in('product_id', trashIds),
+  ]);
+
+  if (deleteCommentsRes.error) {
+    return {
+      success: false,
+      error: `Không thể xóa bình luận liên quan: ${deleteCommentsRes.error.message}`,
+    };
+  }
+
+  if (deleteNotificationsRes.error) {
+    return {
+      success: false,
+      error: `Không thể xóa thông báo đấu giá liên quan: ${deleteNotificationsRes.error.message}`,
+    };
+  }
+
+  // 4. Xóa vĩnh viễn sản phẩm khỏi bảng products
+  const { data: deletedRows, error: deleteError } = await admin
+    .from('products')
+    .delete()
+    .in('id', trashIds)
+    .not('deleted_at', 'is', null)
+    .select('id');
+
+  if (deleteError) {
+    return {
+      success: false,
+      error: `Không thể xóa vĩnh viễn sản phẩm: ${deleteError.message}`,
+    };
+  }
+
+  const deletedCount = deletedRows?.length ?? 0;
+  if (deletedCount === 0) {
+    return {
+      success: false,
+      error: 'Không có sản phẩm nào được xóa vĩnh viễn.',
+    };
+  }
+
+  revalidatePath(`${ADMIN_BASE_PATH}/products`);
+  return {
+    success: true,
+    message: `Đã xóa vĩnh viễn ${deletedCount} sản phẩm khỏi hệ thống.`,
   };
 }

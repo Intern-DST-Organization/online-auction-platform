@@ -1,6 +1,19 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import {
+  Alert,
+  Button,
+  Card,
+  Col,
+  Form,
+  Input,
+  Modal,
+  Row,
+  Select,
+  Space,
+  Typography,
+} from 'antd';
 import { createProductAction } from '../actions';
 import {
   PRODUCT_CONDITIONS,
@@ -8,6 +21,8 @@ import {
   type CategoryOption,
   type SellerOption,
 } from '../types';
+
+const { Text } = Typography;
 
 interface CreateProductModalProps {
   open: boolean;
@@ -130,8 +145,7 @@ function CreateProductForm({
     });
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async () => {
     setError(null);
     setFieldErrors({});
 
@@ -172,230 +186,232 @@ function CreateProductForm({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[1px]">
-      <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl">
-        <div className="flex items-start justify-between border-b border-slate-100 px-6 py-4">
-          <div>
-            <h2 className="text-lg font-bold text-slate-900">
-              Thêm sản phẩm mới
-            </h2>
-            <p className="mt-0.5 text-sm text-slate-500">
-              Nhập thông tin chi tiết để tạo lô đấu giá mới trên hệ thống.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={submitting}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-            aria-label="Đóng"
-          >
-            ✕
-          </button>
+    <Modal
+      open
+      onCancel={() => {
+        if (!submitting) onClose();
+      }}
+      centered
+      width={680}
+      closable={!submitting}
+      mask={{ closable: !submitting }}
+      footer={null}
+      title={
+        <div>
+          <Text strong className="block text-lg text-slate-900">
+            Thêm sản phẩm mới
+          </Text>
+          <Text type="secondary" className="text-sm font-normal">
+            Nhập thông tin chi tiết để tạo lô đấu giá mới trên hệ thống.
+          </Text>
         </div>
+      }
+      styles={{
+        body: {
+          maxHeight: '78vh',
+          overflowY: 'auto',
+          paddingTop: 12,
+        },
+      }}
+    >
+      <Form
+        layout="vertical"
+        requiredMark
+        onFinish={handleSubmit}
+        className="space-y-1"
+      >
+        {error && (
+          <Alert
+            type="error"
+            showIcon
+            title={error}
+            className="mb-4!"
+          />
+        )}
 
-        <form onSubmit={handleSubmit} noValidate className="space-y-4 px-6 py-5">
-          {error && (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
-              {error}
-            </div>
-          )}
+        <Form.Item
+          label="Tên sản phẩm"
+          required
+          validateStatus={fieldErrors.title ? 'error' : undefined}
+          help={fieldErrors.title}
+        >
+          <Input
+            size="large"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="VD: Đồng hồ Omega Seamaster 300M..."
+          />
+        </Form.Item>
 
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-700">
-              Tên sản phẩm <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="VD: Đồng hồ Omega Seamaster 300M..."
-              className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm focus:border-[#006591] focus:outline-none"
-            />
-            {fieldErrors.title && (
-              <p className="mt-1 text-xs text-red-600">{fieldErrors.title}</p>
-            )}
-          </div>
+        <Row gutter={[16, 0]}>
+          <Col xs={24} sm={12}>
+            <Form.Item
+              label="Chủng loại"
+              required
+              validateStatus={fieldErrors.categoryId ? 'error' : undefined}
+              help={fieldErrors.categoryId}
+            >
+              <Select
+                size="large"
+                value={categoryId || undefined}
+                onChange={(value) => setCategoryId(value)}
+                placeholder="Chọn chủng loại"
+                options={categories.map((cat) => ({
+                  value: cat.id,
+                  label: cat.name,
+                }))}
+              />
+            </Form.Item>
+          </Col>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
-                Chủng loại <span className="text-red-500">*</span>
-              </label>
-              <select
-                value={categoryId}
-                onChange={(e) => setCategoryId(e.target.value)}
-                className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm focus:border-[#006591] focus:outline-none"
-              >
-                <option value="">Chọn chủng loại</option>
-                {categories.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {cat.name}
-                  </option>
-                ))}
-              </select>
-              {fieldErrors.categoryId && (
-                <p className="mt-1 text-xs text-red-600">
-                  {fieldErrors.categoryId}
-                </p>
-              )}
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
-                Tình trạng <span className="text-red-500">*</span>
-              </label>
-              <select
+          <Col xs={24} sm={12}>
+            <Form.Item
+              label="Tình trạng"
+              required
+              validateStatus={fieldErrors.condition ? 'error' : undefined}
+              help={fieldErrors.condition}
+            >
+              <Select
+                size="large"
                 value={condition}
-                onChange={(e) => setCondition(e.target.value)}
-                className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm focus:border-[#006591] focus:outline-none"
-              >
-                {PRODUCT_CONDITIONS.map((cond) => (
-                  <option key={cond} value={cond}>
-                    {cond}
-                  </option>
-                ))}
-              </select>
-              {fieldErrors.condition && (
-                <p className="mt-1 text-xs text-red-600">
-                  {fieldErrors.condition}
-                </p>
-              )}
-            </div>
-          </div>
+                onChange={(value) => setCondition(value)}
+                options={PRODUCT_CONDITIONS.map((cond) => ({
+                  value: cond,
+                  label: cond,
+                }))}
+              />
+            </Form.Item>
+          </Col>
+        </Row>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
-                Giá khởi điểm (VNĐ) <span className="text-red-500">*</span>
-              </label>
-              <input
+        <Row gutter={[16, 0]}>
+          <Col xs={24} sm={12}>
+            <Form.Item
+              label="Giá khởi điểm (VNĐ)"
+              required
+              validateStatus={fieldErrors.startingPrice ? 'error' : undefined}
+              help={fieldErrors.startingPrice}
+            >
+              <Input
+                size="large"
                 type="number"
                 min={0}
                 value={startingPrice}
                 onChange={(e) => setStartingPrice(e.target.value)}
-                className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm focus:border-[#006591] focus:outline-none"
               />
-              {fieldErrors.startingPrice && (
-                <p className="mt-1 text-xs text-red-600">
-                  {fieldErrors.startingPrice}
-                </p>
-              )}
-            </div>
+            </Form.Item>
+          </Col>
 
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
-                Bước giá tối thiểu (VNĐ)
-              </label>
-              <input
+          <Col xs={24} sm={12}>
+            <Form.Item
+              label="Bước giá tối thiểu (VNĐ)"
+              validateStatus={fieldErrors.bidStep ? 'error' : undefined}
+              help={fieldErrors.bidStep}
+            >
+              <Input
+                size="large"
                 type="number"
                 min={0}
                 value={bidStep}
                 onChange={(e) => setBidStep(e.target.value)}
-                className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm focus:border-[#006591] focus:outline-none"
               />
-              {fieldErrors.bidStep && (
-                <p className="mt-1 text-xs text-red-600">
-                  {fieldErrors.bidStep}
-                </p>
-              )}
-            </div>
-          </div>
+            </Form.Item>
+          </Col>
+        </Row>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
-                Thời gian bắt đầu <span className="text-red-500">*</span>
-              </label>
-              <input
+        <Row gutter={[16, 0]}>
+          <Col xs={24} sm={12}>
+            <Form.Item
+              label="Thời gian bắt đầu"
+              required
+              validateStatus={fieldErrors.startTime ? 'error' : undefined}
+              help={fieldErrors.startTime}
+            >
+              <Input
+                size="large"
                 type="datetime-local"
                 value={startTime}
                 onChange={(e) => setStartTime(e.target.value)}
-                className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm focus:border-[#006591] focus:outline-none"
               />
-              {fieldErrors.startTime && (
-                <p className="mt-1 text-xs text-red-600">
-                  {fieldErrors.startTime}
-                </p>
-              )}
-            </div>
+            </Form.Item>
+          </Col>
 
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
-                Thời gian kết thúc <span className="text-red-500">*</span>
-              </label>
-              <input
+          <Col xs={24} sm={12}>
+            <Form.Item
+              label="Thời gian kết thúc"
+              required
+              validateStatus={fieldErrors.endTime ? 'error' : undefined}
+              help={fieldErrors.endTime}
+            >
+              <Input
+                size="large"
                 type="datetime-local"
                 value={endTime}
                 onChange={(e) => setEndTime(e.target.value)}
-                className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm focus:border-[#006591] focus:outline-none"
               />
-              {fieldErrors.endTime && (
-                <p className="mt-1 text-xs text-red-600">
-                  {fieldErrors.endTime}
-                </p>
-              )}
-            </div>
-          </div>
+            </Form.Item>
+          </Col>
+        </Row>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
-                Người đăng <span className="text-red-500">*</span>
-              </label>
-              <select
-                value={sellerId}
-                onChange={(e) => setSellerId(e.target.value)}
-                className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm focus:border-[#006591] focus:outline-none"
-              >
-                <option value="">Chọn người đăng</option>
-                {sellers.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.fullName} {s.email ? `(${s.email})` : ''}
-                  </option>
-                ))}
-              </select>
-              {fieldErrors.sellerId && (
-                <p className="mt-1 text-xs text-red-600">
-                  {fieldErrors.sellerId}
-                </p>
-              )}
-            </div>
+        <Row gutter={[16, 0]}>
+          <Col xs={24} sm={12}>
+            <Form.Item
+              label="Người đăng"
+              required
+              validateStatus={fieldErrors.sellerId ? 'error' : undefined}
+              help={fieldErrors.sellerId}
+            >
+              <Select
+                size="large"
+                showSearch
+                optionFilterProp="label"
+                value={sellerId || undefined}
+                onChange={(value) => setSellerId(value)}
+                placeholder="Chọn người đăng"
+                options={sellers.map((s) => ({
+                  value: s.id,
+                  label: s.email ? `${s.fullName} (${s.email})` : s.fullName,
+                }))}
+              />
+            </Form.Item>
+          </Col>
 
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
-                Trạng thái duyệt
-              </label>
-              <select
+          <Col xs={24} sm={12}>
+            <Form.Item label="Trạng thái duyệt">
+              <Select
+                size="large"
                 value={approvalStatus}
-                onChange={(e) =>
-                  setApprovalStatus(e.target.value as ApprovalStatus)
-                }
-                className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm focus:border-[#006591] focus:outline-none"
-              >
-                <option value="pending_review">Chưa duyệt</option>
-                <option value="approved">Được đăng</option>
-                <option value="rejected">Không được đăng</option>
-                <option value="cancelled">Đã hủy</option>
-              </select>
-            </div>
-          </div>
+                onChange={(value) => setApprovalStatus(value as ApprovalStatus)}
+                options={[
+                  { value: 'pending_review', label: 'Chưa duyệt' },
+                  { value: 'approved', label: 'Được đăng' },
+                  { value: 'rejected', label: 'Không được đăng' },
+                  { value: 'cancelled', label: 'Đã hủy' },
+                ]}
+              />
+            </Form.Item>
+          </Col>
+        </Row>
 
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-700">
-              Hình ảnh sản phẩm
-            </label>
+        <Form.Item
+          label="Hình ảnh sản phẩm"
+          validateStatus={fieldErrors.image ? 'error' : undefined}
+          help={fieldErrors.image}
+        >
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            onChange={handleImageChange}
+            className="hidden"
+          />
 
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              onChange={handleImageChange}
-              className="hidden"
-            />
-
-            {previewUrl && imageFile ? (
-              <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:flex-row sm:items-center sm:justify-between">
+          {previewUrl && imageFile ? (
+            <Card
+              size="small"
+              className="rounded-xl border-slate-200 bg-slate-50/70"
+            >
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex min-w-0 items-center gap-3">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
@@ -404,92 +420,80 @@ function CreateProductForm({
                     className="h-20 w-20 shrink-0 rounded-lg border border-slate-200 bg-white object-cover"
                   />
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-slate-800">
+                    <Text
+                      strong
+                      className="block truncate text-sm text-slate-800"
+                    >
                       {imageFile.name}
-                    </p>
-                    <p className="mt-0.5 text-xs text-slate-500">
+                    </Text>
+                    <Text type="secondary" className="mt-0.5 block text-xs">
                       {formatFileSize(imageFile.size)}
-                    </p>
+                    </Text>
                   </div>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-2">
-                  <button
-                    type="button"
+                <Space size={8} className="shrink-0">
+                  <Button
                     disabled={submitting}
                     onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
                   >
                     Chọn ảnh khác
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <Button
+                    danger
                     disabled={submitting}
                     onClick={handleRemoveImage}
-                    className="inline-flex h-9 items-center justify-center rounded-lg border border-red-200 bg-white px-3 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-60"
                   >
                     Xóa
-                  </button>
-                </div>
+                  </Button>
+                </Space>
               </div>
-            ) : (
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => fileInputRef.current?.click()}
-                className="flex w-full cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-200 bg-slate-50/70 px-4 py-6 text-center hover:border-[#006591]/50 disabled:opacity-60"
-              >
-                <span className="text-sm font-semibold text-slate-800">
-                  Chọn ảnh từ thiết bị
-                </span>
-                <span className="mt-1 text-xs text-slate-500">
-                  Hỗ trợ PNG, JPG, WEBP tối đa 5MB
-                </span>
-              </button>
-            )}
-
-            {fieldErrors.image && (
-              <p className="mt-1 text-xs text-red-600">{fieldErrors.image}</p>
-            )}
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-700">
-              Mô tả chi tiết
-            </label>
-            <textarea
-              rows={3}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Nhập mô tả tình trạng, xuất xứ và phụ kiện đi kèm..."
-              className="w-full resize-none rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-[#006591] focus:outline-none"
-            />
-            {fieldErrors.description && (
-              <p className="mt-1 text-xs text-red-600">
-                {fieldErrors.description}
-              </p>
-            )}
-          </div>
-
-          <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-4">
+            </Card>
+          ) : (
             <button
               type="button"
-              onClick={onClose}
               disabled={submitting}
-              className="h-10 rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              onClick={() => fileInputRef.current?.click()}
+              className="flex w-full cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-200 bg-slate-50/70 px-4 py-6 text-center transition-colors hover:border-[#006591]/50 disabled:opacity-60"
             >
-              Hủy
+              <Text strong className="text-sm text-slate-800">
+                Chọn ảnh từ thiết bị
+              </Text>
+              <Text type="secondary" className="mt-1 text-xs">
+                Hỗ trợ PNG, JPG, WEBP tối đa 5MB
+              </Text>
             </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="h-10 rounded-lg bg-[#006591] px-5 text-sm font-semibold text-white hover:bg-[#004f73] disabled:opacity-60"
-            >
-              {submitting ? 'Đang lưu...' : 'Lưu & Tạo sản phẩm'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+          )}
+        </Form.Item>
+
+        <Form.Item
+          label="Mô tả chi tiết"
+          validateStatus={fieldErrors.description ? 'error' : undefined}
+          help={fieldErrors.description}
+        >
+          <Input.TextArea
+            rows={3}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Nhập mô tả tình trạng, xuất xứ và phụ kiện đi kèm..."
+          />
+        </Form.Item>
+
+        <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-4">
+          <Button size="large" onClick={onClose} disabled={submitting}>
+            Hủy
+          </Button>
+          <Button
+            type="primary"
+            htmlType="submit"
+            size="large"
+            loading={submitting}
+            className="bg-[#006591]! hover:bg-[#004f73]!"
+          >
+            {submitting ? 'Đang lưu...' : 'Lưu & Tạo sản phẩm'}
+          </Button>
+        </div>
+      </Form>
+    </Modal>
   );
 }
