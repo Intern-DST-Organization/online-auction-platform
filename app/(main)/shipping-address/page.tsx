@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 import { getShippingPageData } from '@/features/shipping-address/queries';
+import { getActivePaymentGateways } from '@/features/payments/queries';
 import { ShippingAddressClient } from '@/features/shipping-address/components/ShippingAddressClient';
 
 interface ShippingPageProps {
@@ -8,9 +9,10 @@ interface ShippingPageProps {
 }
 
 async function ShippingContent({ searchParams }: ShippingPageProps) {
-  const [{ orders }, data] = await Promise.all([
+  const [{ orders }, data, gateways] = await Promise.all([
     searchParams,
     getShippingPageData(),
+    getActivePaymentGateways(),
   ]);
 
   if (!data) {
@@ -22,7 +24,9 @@ async function ShippingContent({ searchParams }: ShippingPageProps) {
     .map((id) => id.trim())
     .filter(Boolean);
 
-  return <ShippingAddressClient data={data} orderIds={orderIds} />;
+  return (
+    <ShippingAddressClient data={data} orderIds={orderIds} gateways={gateways} />
+  );
 }
 
 export default function ShippingPage(props: ShippingPageProps) {

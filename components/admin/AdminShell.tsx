@@ -82,6 +82,17 @@ const NAV_ITEMS = [
     ),
   },
   {
+    label: 'Cổng thanh toán',
+    href: `${ADMIN_BASE_PATH}/payments`,
+    exact: false,
+    icon: (
+      <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+        <rect x="2" y="4" width="20" height="16" rx="2" />
+        <path d="M2 10h20" />
+      </svg>
+    ),
+  },
+  {
     label: 'Báo cáo thống kê',
     href: `${ADMIN_BASE_PATH}/reports`,
     exact: false,

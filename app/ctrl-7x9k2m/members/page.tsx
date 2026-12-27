@@ -1,5 +1,4 @@
 import { redirect } from 'next/navigation';
-import { ADMIN_BASE_PATH } from '@/lib/admin-path';
 import { createClient } from '@/lib/supabase/server';
 import { MemberManagementClient } from '@/features/members/components/MemberManagementClient';
 import { getMembers } from '@/features/members/queries';
@@ -24,7 +23,7 @@ export default async function MembersPage({ searchParams }: MembersPageProps) {
   } = await supabase.auth.getUser();
 
   if (!user) {
-    redirect(`${ADMIN_BASE_PATH}/login`);
+    redirect('/login');
   }
 
   const { data: profile } = await supabase
@@ -44,7 +43,7 @@ export default async function MembersPage({ searchParams }: MembersPageProps) {
     profile.is_locked ||
     isTemporarilyLocked
   ) {
-    redirect(`${ADMIN_BASE_PATH}/login`);
+    redirect('/login');
   }
 
   const params = await searchParams;

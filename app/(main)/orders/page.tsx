@@ -2,16 +2,20 @@ import { Suspense } from 'react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getUserCartOrders } from '@/features/orders/queries';
+import { getActivePaymentGateways } from '@/features/payments/queries';
 import { CartCheckoutClient } from '@/features/orders/components/CartCheckoutClient';
 
 async function CartContent() {
-  const items = await getUserCartOrders();
+  const [items, gateways] = await Promise.all([
+    getUserCartOrders(),
+    getActivePaymentGateways(),
+  ]);
 
   if (items === null) {
     redirect('/login?next=/cart');
   }
 
-  return <CartCheckoutClient items={items} />;
+  return <CartCheckoutClient items={items} gateways={gateways} />;
 }
 
 export default function CartPage() {
