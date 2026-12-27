@@ -1,4 +1,4 @@
-export type PaymentMethod = 'cash_office' | 'bank_transfer';
+export type PaymentMethod = string;
 
 export interface CartOrderItem {
   orderId: string;

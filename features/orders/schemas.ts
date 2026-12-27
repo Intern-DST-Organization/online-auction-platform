@@ -8,7 +8,8 @@ export const checkoutCartSchema = yup.object({
     .required('Không có sản phẩm nào để thanh toán'),
   paymentMethod: yup
     .string()
-    .oneOf(['cash_office', 'bank_transfer'], 'Phải chọn hình thức thanh toán')
+    .trim()
+    .min(1, 'Phải chọn hình thức thanh toán')
     .required('Phải chọn hình thức thanh toán'),
   bankName: yup.string().when('paymentMethod', {
     is: 'bank_transfer',

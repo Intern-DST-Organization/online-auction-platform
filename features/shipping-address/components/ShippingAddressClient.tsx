@@ -3,6 +3,10 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, useTransition } from 'react';
+import { Button, Input, Select, Steps } from 'antd';
+import { toast } from 'react-toastify';
+import { formatVND } from '@/lib/format';
+import type { PaymentGatewayItem } from '@/features/payments/types';
 import { saveShippingAddressAction } from '../actions';
 import { shippingAddressSchema } from '../schemas';
 import type { ShippingMethod, ShippingPageData } from '../types';
@@ -10,11 +14,33 @@ import type { ShippingMethod, ShippingPageData } from '../types';
 interface ShippingAddressClientProps {
   data: ShippingPageData;
   orderIds: string[];
+  gateways?: PaymentGatewayItem[];
 }
+
+const SHIPPING_OPTIONS: Array<{
+  id: ShippingMethod;
+  title: string;
+  desc: string;
+  fee: number;
+}> = [
+  {
+    id: 'standard',
+    title: 'Giao hàng tiêu chuẩn',
+    desc: 'Thời gian: 3-5 ngày làm việc',
+    fee: 50000,
+  },
+  {
+    id: 'express',
+    title: 'Giao hàng hỏa tốc',
+    desc: 'Thời gian: Trong vòng 24h',
+    fee: 150000,
+  },
+];
 
 export function ShippingAddressClient({
   data,
   orderIds,
+  gateways = [],
 }: ShippingAddressClientProps) {
   const router = useRouter();
   const [provinceId, setProvinceId] = useState('');
@@ -23,8 +49,10 @@ export function ShippingAddressClient({
   const [phone, setPhone] = useState(data.profile.phone);
   const [deliveryNote, setDeliveryNote] = useState('');
   const [shippingMethod, setShippingMethod] = useState<ShippingMethod>('standard');
+  const [selectedGatewayCode, setSelectedGatewayCode] = useState<string>(
+    gateways[0]?.code ?? 'cash_office',
+  );
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [serverError, setServerError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   // ComboBox phụ thuộc 2 cấp: Tỉnh/Thành -> Phường/Xã
@@ -41,13 +69,12 @@ export function ShippingAddressClient({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setServerError(null);
     setErrors({});
 
     try {
       await shippingAddressSchema.validate(
         { provinceId, wardId, address, phone, deliveryNote, shippingMethod },
-        { abortEarly: false }
+        { abortEarly: false },
       );
     } catch (err) {
       const nextErrors: Record<string, string> = {};
@@ -60,6 +87,7 @@ export function ShippingAddressClient({
         }
       }
       setErrors(nextErrors);
+      toast.error('Vui lòng kiểm tra lại thông tin giao hàng.');
       return;
     }
 
@@ -75,10 +103,11 @@ export function ShippingAddressClient({
       });
 
       if (!res.ok) {
-        setServerError(res.message);
+        toast.error(res.message);
         return;
       }
 
+      toast.success('Đã lưu thông tin giao hàng và ngân hàng thanh toán.');
       // Chuyển sang bước 3: Tình trạng đơn hàng
       router.push('/bid-history');
     });
@@ -86,316 +115,278 @@ export function ShippingAddressClient({
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      {/* Stepper 3 bước theo prototype */}
-      <div className="flex items-center justify-center gap-4 text-xs font-medium">
-        <div className="flex flex-col items-center gap-1.5 text-sky-700">
-          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-700 text-white">
-            ✓
-          </div>
-          <span>Giỏ hàng &amp; Thanh toán</span>
-        </div>
-        <div className="h-0.5 w-16 bg-sky-700 sm:w-28" />
-        <div className="flex flex-col items-center gap-1.5 text-sky-700">
-          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-500 text-white ring-4 ring-sky-100">
-            2
-          </div>
-          <span className="font-semibold">Địa chỉ &amp; Giao hàng</span>
-        </div>
-        <div className="h-0.5 w-16 bg-slate-200 sm:w-28" />
-        <div className="flex flex-col items-center gap-1.5 text-slate-400">
-          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-200 text-slate-600">
-            3
-          </div>
-          <span>Tình trạng đơn hàng</span>
-        </div>
+      {/* Stepper 3 bước */}
+      <div className="rounded-2xl border border-[#bec8d2]/70 bg-white p-4 shadow-xs sm:p-6">
+        <Steps
+          current={1}
+          items={[
+            { title: 'Giỏ hàng & Thanh toán' },
+            { title: 'Địa chỉ & Giao hàng' },
+            { title: 'Tình trạng đơn hàng' },
+          ]}
+        />
       </div>
 
       <form
         onSubmit={handleSubmit}
-        className="space-y-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8"
+        className="space-y-6 rounded-2xl border border-[#bec8d2]/70 bg-white p-6 shadow-sm sm:p-8"
+        noValidate
       >
         {/* 1. Địa chỉ nhận hàng */}
         <section className="space-y-4">
-          <h1 className="text-lg font-bold text-slate-900">
+          <h1 className="text-lg font-bold text-[#1a1c1c]">
             1. Địa chỉ nhận hàng
           </h1>
 
           {/* Họ tên & Tên đăng nhập (Disabled) */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">
+              <label className="mb-1.5 block text-sm font-medium text-[#1a1c1c]">
                 Họ tên
               </label>
-              <input
-                type="text"
-                disabled
-                value={data.profile.fullName}
-                className="w-full rounded-lg border border-slate-200 bg-slate-100 px-3 py-2.5 text-sm text-slate-600"
-              />
+              <Input size="large" disabled value={data.profile.fullName} />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">
+              <label className="mb-1.5 block text-sm font-medium text-[#1a1c1c]">
                 Tên đăng nhập
               </label>
-              <input
-                type="text"
-                disabled
-                value={data.profile.username}
-                className="w-full rounded-lg border border-slate-200 bg-slate-100 px-3 py-2.5 text-sm text-slate-600"
-              />
+              <Input size="large" disabled value={data.profile.username} />
             </div>
           </div>
 
           {/* Quốc gia & Email (Disabled) */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">
+              <label className="mb-1.5 block text-sm font-medium text-[#1a1c1c]">
                 Quốc gia
               </label>
-              <input
-                type="text"
-                disabled
-                value={data.profile.country}
-                className="w-full rounded-lg border border-slate-200 bg-slate-100 px-3 py-2.5 text-sm text-slate-600"
-              />
+              <Input size="large" disabled value={data.profile.country} />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">
+              <label className="mb-1.5 block text-sm font-medium text-[#1a1c1c]">
                 Email (từ tài khoản)
               </label>
-              <input
-                type="email"
-                disabled
-                value={data.profile.email}
-                className="w-full rounded-lg border border-slate-200 bg-slate-100 px-3 py-2.5 text-sm text-slate-600"
-              />
+              <Input size="large" disabled value={data.profile.email} />
             </div>
           </div>
 
-          {/* ComboBox phụ thuộc 2 cấp: Tỉnh/Thành -> Phường/Xã (bỏ Quận/Huyện) */}
+          {/* Tỉnh/Thành phố & Phường/Xã */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label
-                htmlFor="shipping-province"
-                className="mb-1 block text-xs font-medium text-slate-600"
-              >
-                Tỉnh / Thành phố
+              <label className="mb-1.5 block text-sm font-medium text-[#1a1c1c]">
+                Tỉnh / Thành phố*
               </label>
-              <select
-                id="shipping-province"
-                value={provinceId}
-                onChange={(e) => handleProvinceChange(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-sky-600 focus:outline-none"
-              >
-                <option value="">-- Chọn Tỉnh / Thành phố --</option>
-                {data.provinces.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
+              <Select
+                size="large"
+                className="w-full"
+                placeholder="-- Chọn Tỉnh / Thành phố --"
+                value={provinceId || undefined}
+                status={errors.provinceId ? 'error' : undefined}
+                onChange={(val) => handleProvinceChange(val ?? '')}
+                options={data.provinces.map((p) => ({
+                  label: p.name,
+                  value: p.id,
+                }))}
+                showSearch
+                optionFilterProp="label"
+              />
               {errors.provinceId && (
-                <p className="mt-1 text-xs font-medium text-rose-600">
-                  {errors.provinceId}
-                </p>
+                <p className="mt-1 text-xs text-[#ba1a1a]">{errors.provinceId}</p>
               )}
             </div>
 
             <div>
-              <label
-                htmlFor="shipping-ward"
-                className="mb-1 block text-xs font-medium text-slate-600"
-              >
-                Phường / Xã
+              <label className="mb-1.5 block text-sm font-medium text-[#1a1c1c]">
+                Phường / Xã*
               </label>
-              <select
-                id="shipping-ward"
-                value={wardId}
+              <Select
+                size="large"
+                className="w-full"
+                placeholder="-- Chọn Phường / Xã --"
                 disabled={!provinceId}
-                onChange={(e) => {
-                  setWardId(e.target.value);
+                value={wardId || undefined}
+                status={errors.wardId ? 'error' : undefined}
+                onChange={(val) => {
+                  setWardId(val ?? '');
                   setErrors((prev) => ({ ...prev, wardId: '' }));
                 }}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-sky-600 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
-              >
-                <option value="">-- Chọn Phường / Xã --</option>
-                {filteredWards.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.name}
-                  </option>
-                ))}
-              </select>
+                options={filteredWards.map((w) => ({
+                  label: w.name,
+                  value: w.id,
+                }))}
+                showSearch
+                optionFilterProp="label"
+              />
               {errors.wardId && (
-                <p className="mt-1 text-xs font-medium text-rose-600">
-                  {errors.wardId}
-                </p>
+                <p className="mt-1 text-xs text-[#ba1a1a]">{errors.wardId}</p>
               )}
             </div>
           </div>
 
-          {/* Địa chỉ & Di động */}
+          {/* Địa chỉ cụ thể & Di động */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label
-                htmlFor="shipping-address"
-                className="mb-1 block text-xs font-medium text-slate-600"
-              >
-                Địa chỉ cụ thể (Số nhà, tên đường...)
+              <label className="mb-1.5 block text-sm font-medium text-[#1a1c1c]">
+                Địa chỉ cụ thể (Số nhà, tên đường...)*
               </label>
-              <input
-                id="shipping-address"
-                type="text"
+              <Input
+                size="large"
+                placeholder="123 Nguyễn Huệ"
                 value={address}
+                status={errors.address ? 'error' : undefined}
                 onChange={(e) => {
                   setAddress(e.target.value);
                   setErrors((prev) => ({ ...prev, address: '' }));
                 }}
-                placeholder="123 Nguyễn Huệ"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-sky-600 focus:outline-none"
               />
               {errors.address && (
-                <p className="mt-1 text-xs font-medium text-rose-600">
-                  {errors.address}
-                </p>
+                <p className="mt-1 text-xs text-[#ba1a1a]">{errors.address}</p>
               )}
             </div>
 
             <div>
-              <label
-                htmlFor="shipping-phone"
-                className="mb-1 block text-xs font-medium text-slate-600"
-              >
-                Di động
+              <label className="mb-1.5 block text-sm font-medium text-[#1a1c1c]">
+                Số điện thoại di động*
               </label>
-              <input
-                id="shipping-phone"
-                type="text"
-                maxLength={15}
+              <Input
+                size="large"
+                placeholder="0901234567"
                 value={phone}
+                status={errors.phone ? 'error' : undefined}
                 onChange={(e) => {
                   setPhone(e.target.value);
                   setErrors((prev) => ({ ...prev, phone: '' }));
                 }}
-                placeholder="0901234567 hoặc +84901234567"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-sky-600 focus:outline-none"
               />
               {errors.phone && (
-                <p className="mt-1 text-xs font-medium text-rose-600">
-                  {errors.phone}
-                </p>
+                <p className="mt-1 text-xs text-[#ba1a1a]">{errors.phone}</p>
               )}
             </div>
           </div>
 
           {/* Hướng dẫn giao hàng */}
           <div>
-            <label
-              htmlFor="delivery-note"
-              className="mb-1 block text-xs font-medium text-slate-600"
-            >
+            <label className="mb-1.5 block text-sm font-medium text-[#1a1c1c]">
               Hướng dẫn giao hàng cụ thể cho shipper
             </label>
-            <textarea
-              id="delivery-note"
+            <Input.TextArea
               rows={3}
-              maxLength={255}
+              placeholder="Ví dụ: Gọi trước khi giao 15 phút, giao giờ hành chính..."
               value={deliveryNote}
+              status={errors.deliveryNote ? 'error' : undefined}
               onChange={(e) => {
                 setDeliveryNote(e.target.value);
                 setErrors((prev) => ({ ...prev, deliveryNote: '' }));
               }}
-              placeholder="Ví dụ: Gọi trước khi giao 15 phút, giao giờ hành chính..."
-              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-sky-600 focus:outline-none"
             />
             {errors.deliveryNote && (
-              <p className="mt-1 text-xs font-medium text-rose-600">
-                {errors.deliveryNote}
-              </p>
+              <p className="mt-1 text-xs text-[#ba1a1a]">{errors.deliveryNote}</p>
             )}
           </div>
         </section>
 
-        {/* 2. Hình thức giao hàng (Đã bỏ phần chọn ngân hàng chuyển khoản) */}
-        <section className="space-y-3 border-t border-slate-100 pt-6">
-          <h2 className="text-lg font-bold text-slate-900">2. Hình thức giao hàng</h2>
+        <hr className="border-[#e2e8f0]" />
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <label
-              className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition ${
-                shippingMethod === 'standard'
-                  ? 'border-sky-700 bg-sky-50/40'
-                  : 'border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              <input
-                type="radio"
-                name="shippingMethod"
-                value="standard"
-                checked={shippingMethod === 'standard'}
-                onChange={() => setShippingMethod('standard')}
-                className="mt-1 h-4 w-4 text-sky-700"
-              />
-              <div>
-                <p className="text-sm font-semibold text-slate-900">
-                  Giao hàng tiêu chuẩn
-                </p>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  Thời gian: 3-5 ngày làm việc
-                </p>
-                <p className="mt-1.5 text-sm font-bold text-sky-700">50.000 đ</p>
-              </div>
-            </label>
+        {/* 2. Hình thức giao hàng & Phương thức thanh toán */}
+        <section className="space-y-4">
+          <h2 className="text-lg font-bold text-[#1a1c1c]">
+            2. Hình thức giao hàng &amp; Phương thức thanh toán
+          </h2>
 
-            <label
-              className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition ${
-                shippingMethod === 'express'
-                  ? 'border-sky-700 bg-sky-50/40'
-                  : 'border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              <input
-                type="radio"
-                name="shippingMethod"
-                value="express"
-                checked={shippingMethod === 'express'}
-                onChange={() => setShippingMethod('express')}
-                className="mt-1 h-4 w-4 text-sky-700"
-              />
-              <div>
-                <p className="text-sm font-semibold text-slate-900">
-                  Giao hàng hỏa tốc
-                </p>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  Thời gian: Trong vòng 24h
-                </p>
-                <p className="mt-1.5 text-sm font-bold text-sky-700">150.000 đ</p>
+          <div>
+            <p className="mb-2 text-sm font-medium text-[#3e4850]">
+              Chọn hình thức giao hàng
+            </p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {SHIPPING_OPTIONS.map((opt) => {
+                const selected = shippingMethod === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setShippingMethod(opt.id)}
+                    className={`rounded-xl border p-4 text-left transition-colors ${
+                      selected
+                        ? 'border-[#006591] bg-[#f0f7ff]'
+                        : 'border-[#bec8d2] bg-[#f9f9f9] hover:border-[#006591]/60'
+                    }`}
+                  >
+                    <div className="font-semibold text-[#1a1c1c]">{opt.title}</div>
+                    <div className="mt-1 text-xs text-[#6e7881]">{opt.desc}</div>
+                    <div className="mt-2 text-sm font-bold text-[#006591] tabular-nums">
+                      {formatVND(opt.fee)}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <p className="mb-2 text-sm font-medium text-[#3e4850]">
+              Chọn phương thức / cổng thanh toán
+            </p>
+            {gateways.length === 0 ? (
+              <div className="rounded-xl border border-[#006591] bg-[#f0f7ff] p-4 text-sm text-[#1a1c1c]">
+                Thanh toán trực tiếp tại quầy (mặc định)
               </div>
-            </label>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                {gateways.map((gw) => {
+                  const selected = selectedGatewayCode === gw.code;
+                  return (
+                    <button
+                      key={gw.id}
+                      type="button"
+                      onClick={() => setSelectedGatewayCode(gw.code)}
+                      className={`rounded-xl border p-4 text-left transition-colors ${
+                        selected
+                          ? 'border-[#006591] bg-[#f0f7ff]'
+                          : 'border-[#bec8d2] bg-[#f9f9f9] hover:border-[#006591]/60'
+                      }`}
+                    >
+                      <div className="mb-1 flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold text-[#1a1c1c]">
+                          {gw.name}
+                        </span>
+                        {gw.environment === 'sandbox' && (
+                          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                            Sandbox
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-[#6e7881]">
+                        {gw.subtitle || gw.code}
+                      </div>
+                      {gw.description && (
+                        <p className="mt-1.5 text-xs text-[#3e4850] line-clamp-2">
+                          {gw.description}
+                        </p>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </section>
 
-        {serverError && (
-          <p className="rounded-lg bg-rose-50 px-4 py-2.5 text-sm font-medium text-rose-600">
-            {serverError}
-          </p>
-        )}
-
-        {/* Footer actions */}
-        <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:items-center sm:justify-between">
-          <Link
-            href="/orders"
-            className="inline-flex items-center justify-center rounded-lg border border-slate-200 px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
-            ← Quay lại
+        {/* Nút điều hướng */}
+        <div className="sticky bottom-0 flex flex-col-reverse items-center justify-between gap-3 border-t border-[#e2e8f0] bg-white py-3 pt-4 sm:flex-row">
+          <Link href="/orders" className="w-full sm:w-auto">
+            <Button size="large" className="w-full sm:w-auto">
+              ← Quay lại
+            </Button>
           </Link>
-
-          <button
-            type="submit"
-            disabled={isPending}
-            className="inline-flex items-center justify-center rounded-lg bg-sky-700 px-6 py-2.5 text-sm font-semibold text-white hover:bg-sky-800 disabled:cursor-not-allowed disabled:bg-slate-300"
+          <Button
+            type="primary"
+            htmlType="submit"
+            size="large"
+            loading={isPending}
+            className="w-full sm:w-auto !rounded-xl !bg-[#006591] !font-semibold hover:!bg-[#004c6e]"
           >
-            {isPending ? 'Đang lưu...' : 'Tiếp theo →'}
-          </button>
+            {isPending ? 'Đang xử lý...' : 'Tiếp theo / Xác nhận đặt hàng →'}
+          </Button>
         </div>
       </form>
     </div>

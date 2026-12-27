@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, useTransition } from 'react';
 import { checkoutSelectedOrdersAction } from '../actions';
+import type { PaymentGatewayItem } from '@/features/payments/types';
 import type {
   CartOrderItem,
   CheckoutOrderOutcome,
@@ -12,19 +13,24 @@ import type {
 
 interface CartCheckoutClientProps {
   items: CartOrderItem[];
+  gateways?: PaymentGatewayItem[];
 }
 
 function formatVND(amount: number): string {
   return `${new Intl.NumberFormat('vi-VN').format(amount)} đ`;
 }
 
-export function CartCheckoutClient({ items }: CartCheckoutClientProps) {
+export function CartCheckoutClient({
+  items,
+  gateways = [],
+}: CartCheckoutClientProps) {
   const router = useRouter();
   // Mặc định chưa tích chọn để hiển thị toàn bộ danh sách sản phẩm đã thắng
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [orderNote, setOrderNote] = useState('');
-  const [paymentMethod, setPaymentMethod] =
-    useState<PaymentMethod>('cash_office');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(
+    gateways[0]?.code ?? 'cash_office',
+  );
   const [agreedTerms, setAgreedTerms] = useState(false);
 
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -290,33 +296,80 @@ export function CartCheckoutClient({ items }: CartCheckoutClientProps) {
           />
         </section>
 
-        {/* Phương thức thanh toán (tạm thời chỉ giữ Nộp tiền mặt tại văn phòng) */}
+        {/* Phương thức thanh toán (lấy động từ bảng payment_gateways) */}
         <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
           <h2 className="text-base font-semibold text-slate-900">
             Phương thức thanh toán
           </h2>
 
-          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-sky-600 bg-sky-50/30 p-4">
-            <input
-              type="radio"
-              name="paymentMethod"
-              value="cash_office"
-              checked={paymentMethod === 'cash_office'}
-              onChange={() => {
-                setPaymentMethod('cash_office');
-                setErrors((prev) => ({ ...prev, paymentMethod: '' }));
-              }}
-              className="mt-1 h-4 w-4 text-sky-700"
-            />
-            <div>
-              <p className="text-sm font-semibold text-slate-900">
-                Nộp tiền mặt tại văn phòng
-              </p>
-              <p className="mt-0.5 text-xs text-slate-500">
-                Miễn phí dịch vụ thu hộ. Thanh toán trong vòng 24 giờ kể từ khi chốt phiên.
-              </p>
+          {gateways.length === 0 ? (
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-sky-600 bg-sky-50/30 p-4">
+              <input
+                type="radio"
+                name="paymentMethod"
+                value="cash_office"
+                checked={paymentMethod === 'cash_office'}
+                onChange={() => {
+                  setPaymentMethod('cash_office');
+                  setErrors((prev) => ({ ...prev, paymentMethod: '' }));
+                }}
+                className="mt-1 h-4 w-4 text-sky-700"
+              />
+              <div>
+                <p className="text-sm font-semibold text-slate-900">
+                  Nộp tiền mặt tại văn phòng
+                </p>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Miễn phí dịch vụ thu hộ. Thanh toán tại văn phòng AuctionHub.
+                </p>
+              </div>
+            </label>
+          ) : (
+            <div className="space-y-2.5">
+              {gateways.map((gw) => {
+                const isSelected = paymentMethod === gw.code;
+                return (
+                  <label
+                    key={gw.id}
+                    className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors ${
+                      isSelected
+                        ? 'border-sky-600 bg-sky-50/30'
+                        : 'border-slate-200 bg-white hover:border-sky-400'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="paymentMethod"
+                      value={gw.code}
+                      checked={isSelected}
+                      onChange={() => {
+                        setPaymentMethod(gw.code);
+                        setErrors((prev) => ({ ...prev, paymentMethod: '' }));
+                      }}
+                      className="mt-1 h-4 w-4 text-sky-700"
+                    />
+                    <div className="flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-sm font-semibold text-slate-900">
+                          {gw.name}
+                        </p>
+                        {gw.environment === 'sandbox' && (
+                          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                            Sandbox
+                          </span>
+                        )}
+                      </div>
+                      {gw.description && (
+                        <p className="mt-0.5 text-xs text-slate-500">
+                          {gw.description}
+                        </p>
+                      )}
+                    </div>
+                  </label>
+                );
+              })}
             </div>
-          </label>
+          )}
 
           {errors.paymentMethod && (
             <p className="text-xs font-medium text-rose-600">
