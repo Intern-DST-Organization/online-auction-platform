@@ -26,3 +26,23 @@ export interface CheckoutCartResult {
   message: string;
   outcomes: CheckoutOrderOutcome[];
 }
+
+export interface OrderInvoiceDetail {
+  id: string;
+  orderCode: string;
+  createdAt: string;
+  paymentDeadline: string | null;
+  orderStatus: string;
+  paymentMethodLabel: string;
+  shippingMethodLabel: string;
+  shippingFee: number;
+  winningPrice: number;
+  serviceFee: number;
+  totalAmount: number;
+  productTitle: string;
+  buyerName: string;
+  buyerPhone: string;
+  buyerEmail: string;
+  buyerAddress: string;
+  sellerName: string;
+}

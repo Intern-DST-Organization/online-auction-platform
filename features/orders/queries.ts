@@ -1,6 +1,6 @@
 import { connection } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import type { CartOrderItem } from './types';
+import type { CartOrderItem, OrderInvoiceDetail } from './types';
 
 type RawPendingOrder = {
   id: string;
@@ -79,4 +79,100 @@ export async function getUserCartOrders(): Promise<CartOrderItem[] | null> {
       orderStatus: row.order_status ?? 'pending_payment',
     };
   });
+}
+
+interface RawOrderInvoiceRow {
+  id: string;
+  buyer_id: string;
+  seller_id: string;
+  winning_price: number;
+  service_fee: number | null;
+  total_amount: number | null;
+  order_status: string | null;
+  payment_deadline: string | null;
+  created_at: string;
+  products: { title: string } | null;
+  buyer: {
+    full_name: string | null;
+    phone: string | null;
+    address: string | null;
+  } | null;
+  seller: { full_name: string | null } | null;
+}
+
+export async function getOrderInvoiceById(
+  orderId: string,
+): Promise<{ unauthorized?: boolean; invoice: OrderInvoiceDetail | null }> {
+  await connection();
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { unauthorized: true, invoice: null };
+  }
+
+  const { data, error } = await supabase
+    .from('orders')
+    .select(
+      `
+      id,
+      buyer_id,
+      seller_id,
+      winning_price,
+      service_fee,
+      total_amount,
+      order_status,
+      payment_deadline,
+      created_at,
+      products ( title ),
+      buyer:profiles!orders_buyer_id_fkey ( full_name, phone, address ),
+      seller:profiles!orders_seller_id_fkey ( full_name )
+    `,
+    )
+    .eq('id', orderId)
+    .maybeSingle<RawOrderInvoiceRow>();
+
+  if (error || !data) {
+    return { invoice: null };
+  }
+
+  if (data.buyer_id !== user.id && data.seller_id !== user.id) {
+    return { invoice: null };
+  }
+
+  const winningPrice = Number(data.winning_price ?? 0);
+  const serviceFee =
+    data.service_fee !== null && data.service_fee !== undefined
+      ? Number(data.service_fee)
+      : Math.round(winningPrice * 0.1);
+  const shippingFee = 50000;
+  const totalAmount =
+    data.total_amount !== null && data.total_amount !== undefined
+      ? Number(data.total_amount)
+      : winningPrice + serviceFee + shippingFee;
+
+  return {
+    invoice: {
+      id: data.id,
+      orderCode: `ORD-${data.id.replace(/-/g, '').slice(0, 6).toUpperCase()}`,
+      createdAt: data.created_at,
+      paymentDeadline: data.payment_deadline,
+      orderStatus: data.order_status ?? 'pending_payment',
+      paymentMethodLabel: 'Theo phương thức đã chọn',
+      shippingMethodLabel: 'Giao hàng tiêu chuẩn',
+      shippingFee,
+      winningPrice,
+      serviceFee,
+      totalAmount,
+      productTitle: data.products?.title ?? 'Sản phẩm đấu giá',
+      buyerName: data.buyer?.full_name ?? 'Thành viên',
+      buyerPhone: data.buyer?.phone ?? 'Chưa cập nhật',
+      buyerEmail: user.email ?? '',
+      buyerAddress: data.buyer?.address ?? 'Chưa cập nhật',
+      sellerName: data.seller?.full_name ?? 'Người bán',
+    },
+  };
 }
