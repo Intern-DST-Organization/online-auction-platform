@@ -6,7 +6,7 @@ import {
   ProfileForm,
   type ProfileNotice,
 } from "@/features/profile/components/ProfileForm";
-import { getMySellingHistory } from "@/features/profile/queries";
+import { getMyOrders, getMySellingHistory } from "@/features/profile/queries";
 import type { ProfileData } from "@/features/profile/validation";
 
 type SearchParams = Promise<{
@@ -68,7 +68,12 @@ async function ProfileContent({
     getFirstParam(resolvedParams.notice)
   );
   const tabParam = getFirstParam(resolvedParams.tab);
-  const initialTab = tabParam === "sales-history" ? "sales-history" : "info";
+  const initialTab =
+    tabParam === "orders"
+      ? "orders"
+      : tabParam === "sales-history"
+        ? "sales-history"
+        : "info";
 
   const supabase = await createClient();
   const {
@@ -79,7 +84,7 @@ async function ProfileContent({
     redirect("/login");
   }
 
-  const [{ data: profile }, sellingHistory] = await Promise.all([
+  const [{ data: profile }, orderHistory, sellingHistory] = await Promise.all([
     supabase
       .from("profiles")
       .select(
@@ -87,6 +92,7 @@ async function ProfileContent({
       )
       .eq("id", user.id)
       .maybeSingle(),
+    getMyOrders(),
     getMySellingHistory(),
   ]);
 
@@ -112,6 +118,7 @@ async function ProfileContent({
       key={initialTab}
       initialData={initialData}
       initialNotice={initialNotice}
+      orderHistory={orderHistory}
       sellingHistory={sellingHistory}
       initialTab={initialTab}
     />

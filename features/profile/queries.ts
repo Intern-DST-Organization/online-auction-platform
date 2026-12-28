@@ -21,6 +21,100 @@ function normalizeApprovalStatus(value: string): SellingApprovalStatus {
   return "pending";
 }
 
+export type OrderPaymentStatus =
+  | "pending_payment"
+  | "paid"
+  | "completed"
+  | "expired"
+  | "failed";
+
+export interface ProfileOrderItem {
+  id: string;
+  orderCode: string;
+  productId: string;
+  productTitle: string;
+  imageUrl: string | null;
+  winningPrice: number;
+  serviceFee: number;
+  totalAmount: number;
+  paymentMethod: string | null;
+  orderStatus: OrderPaymentStatus;
+  paymentDeadline: string | null;
+  paidAt: string | null;
+  createdAt: string;
+}
+
+interface RawProfileOrderRow {
+  id: string;
+  product_id: string;
+  winning_price: number;
+  service_fee: number | null;
+  total_amount: number | null;
+  payment_method: string | null;
+  order_status: string | null;
+  payment_deadline: string | null;
+  paid_at: string | null;
+  created_at: string;
+  products: { title: string; image_url: string | null } | null;
+}
+
+function normalizeOrderStatus(value: string | null): OrderPaymentStatus {
+  if (value === "paid") return "paid";
+  if (value === "completed") return "completed";
+  if (value === "expired") return "expired";
+  if (value === "failed") return "failed";
+  return "pending_payment";
+}
+
+export async function getMyOrders(): Promise<ProfileOrderItem[]> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) return [];
+
+  const { data, error } = await supabase
+    .from("orders")
+    .select(
+      "id, product_id, winning_price, service_fee, total_amount, payment_method, order_status, payment_deadline, paid_at, created_at, products ( title, image_url )"
+    )
+    .eq("buyer_id", user.id)
+    .order("created_at", { ascending: false });
+
+  if (error || !data) {
+    return [];
+  }
+
+  return (data as unknown as RawProfileOrderRow[]).map((row) => {
+    const winningPrice = Number(row.winning_price ?? 0);
+    const serviceFee =
+      row.service_fee !== null && row.service_fee !== undefined
+        ? Number(row.service_fee)
+        : Math.round(winningPrice * 0.1);
+    const totalAmount =
+      row.total_amount !== null && row.total_amount !== undefined
+        ? Number(row.total_amount)
+        : winningPrice + serviceFee;
+
+    return {
+      id: row.id,
+      orderCode: `#ORD-${row.id.slice(0, 6).toUpperCase()}`,
+      productId: row.product_id,
+      productTitle: row.products?.title ?? "Sản phẩm đấu giá",
+      imageUrl: row.products?.image_url ?? null,
+      winningPrice,
+      serviceFee,
+      totalAmount,
+      paymentMethod: row.payment_method,
+      orderStatus: normalizeOrderStatus(row.order_status),
+      paymentDeadline: row.payment_deadline,
+      paidAt: row.paid_at,
+      createdAt: row.created_at,
+    };
+  });
+}
+
 export async function getMySellingHistory(): Promise<SellingHistoryItem[]> {
   const supabase = await createClient();
   const {
