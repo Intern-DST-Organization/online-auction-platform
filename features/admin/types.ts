@@ -1,9 +1,11 @@
-export type OrderStatusFilter =
-  | 'all'
+export type OrderStatus =
   | 'pending_payment'
+  | 'paid'
   | 'completed'
   | 'expired'
   | 'failed';
+
+export type OrderStatusFilter = 'all' | OrderStatus;
 
 export interface AdminTransactionItem {
   id: string;
@@ -13,7 +15,7 @@ export interface AdminTransactionItem {
   buyerName: string;
   productTitle: string;
   winningPrice: number;
-  orderStatus: 'pending_payment' | 'completed' | 'expired' | 'failed';
+  orderStatus: OrderStatus;
 }
 
 export interface AdminTransactionStats {

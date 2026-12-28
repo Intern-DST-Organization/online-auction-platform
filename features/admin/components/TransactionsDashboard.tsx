@@ -1,9 +1,14 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Button, Input, Segmented, Select, Table, Tag } from 'antd';
+import { useRouter } from 'next/navigation';
+import { Alert, Button, Input, Segmented, Select, Table, Tag } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { formatDateTimeVN, formatVND } from '@/lib/format';
+import {
+  updateOrderPaymentStatusAction,
+  type AdminOrderPaymentTarget,
+} from '../actions';
 import type {
   AdminTransactionItem,
   AdminTransactionStats,
@@ -19,9 +24,10 @@ const STATUS_MAP: Record<
   AdminTransactionItem['orderStatus'],
   { label: string; color: string }
 > = {
-  completed: { label: 'Hoàn thành', color: 'blue' },
-  pending_payment: { label: 'Chờ thanh toán', color: 'default' },
-  expired: { label: 'Quá hạn', color: 'orange' },
+  completed: { label: 'Đã thanh toán', color: 'green' },
+  paid: { label: 'Đã thanh toán', color: 'green' },
+  pending_payment: { label: 'Chưa thanh toán', color: 'orange' },
+  expired: { label: 'Quá hạn', color: 'red' },
   failed: { label: 'Thất bại', color: 'red' },
 };
 
@@ -29,11 +35,41 @@ export function TransactionsDashboard({
   items,
   stats,
 }: TransactionsDashboardProps) {
+  const router = useRouter();
   const [sellerFilter, setSellerFilter] = useState('');
   const [buyerFilter, setBuyerFilter] = useState('');
   const [productFilter, setProductFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState<OrderStatusFilter>('all');
   const [chartRange, setChartRange] = useState<'day' | 'month' | 'year'>('day');
+  const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+
+  const handlePaymentStatusChange = async (
+    orderId: string,
+    target: AdminOrderPaymentTarget,
+  ) => {
+    setFeedback(null);
+    setUpdatingOrderId(orderId);
+    try {
+      const result = await updateOrderPaymentStatusAction(orderId, target);
+      if (!result.ok) {
+        setFeedback({ type: 'error', text: result.message });
+        return;
+      }
+      setFeedback({ type: 'success', text: result.message });
+      router.refresh();
+    } catch {
+      setFeedback({
+        type: 'error',
+        text: 'Không thể kết nối máy chủ khi cập nhật tình trạng đơn hàng.',
+      });
+    } finally {
+      setUpdatingOrderId(null);
+    }
+  };
 
   const filteredItems = useMemo(() => {
     return items.filter((item) => {
@@ -55,8 +91,14 @@ export function TransactionsDashboard({
       ) {
         return false;
       }
-      if (statusFilter !== 'all' && item.orderStatus !== statusFilter) {
-        return false;
+      if (statusFilter !== 'all') {
+        if (statusFilter === 'completed' || statusFilter === 'paid') {
+          if (item.orderStatus !== 'completed' && item.orderStatus !== 'paid') {
+            return false;
+          }
+        } else if (item.orderStatus !== statusFilter) {
+          return false;
+        }
       }
       return true;
     });
@@ -179,6 +221,44 @@ export function TransactionsDashboard({
         return <Tag color={info.color}>{info.label}</Tag>;
       },
     },
+    {
+      title: 'Cập nhật thanh toán',
+      key: 'updatePayment',
+      render: (_: unknown, record: AdminTransactionItem) => {
+        const isPaid =
+          record.orderStatus === 'completed' || record.orderStatus === 'paid';
+        const isEditable = isPaid || record.orderStatus === 'pending_payment';
+
+        if (!isEditable) {
+          return (
+            <span className="text-xs text-[#6e7881]">Không khả dụng</span>
+          );
+        }
+
+        const nextTarget: AdminOrderPaymentTarget = isPaid
+          ? 'pending_payment'
+          : 'paid';
+
+        return (
+          <Select<AdminOrderPaymentTarget>
+            size="small"
+            value={isPaid ? 'paid' : 'pending_payment'}
+            loading={updatingOrderId === record.id}
+            disabled={updatingOrderId === record.id}
+            onChange={(val) => {
+              if (val !== (isPaid ? 'paid' : 'pending_payment')) {
+                void handlePaymentStatusChange(record.id, nextTarget);
+              }
+            }}
+            className="w-40"
+            options={[
+              { label: 'Chưa thanh toán', value: 'pending_payment' },
+              { label: 'Đã thanh toán', value: 'paid' },
+            ]}
+          />
+        );
+      },
+    },
   ];
 
   return (
@@ -298,8 +378,8 @@ export function TransactionsDashboard({
               onChange={(val) => setStatusFilter(val)}
               options={[
                 { label: 'Tất cả tình trạng', value: 'all' },
-                { label: 'Hoàn thành', value: 'completed' },
-                { label: 'Chờ thanh toán', value: 'pending_payment' },
+                { label: 'Đã thanh toán', value: 'completed' },
+                { label: 'Chưa thanh toán', value: 'pending_payment' },
                 { label: 'Quá hạn', value: 'expired' },
                 { label: 'Thất bại', value: 'failed' },
               ]}
@@ -318,12 +398,21 @@ export function TransactionsDashboard({
         </div>
 
         {/* Bảng giao dịch */}
+        {feedback && (
+          <Alert
+            type={feedback.type}
+            showIcon
+            closable
+            onClose={() => setFeedback(null)}
+            message={feedback.text}
+          />
+        )}
         <div className="bg-white rounded-xl border border-[#bec8d2]/70 overflow-hidden">
           <Table
             rowKey="id"
             columns={columns}
             dataSource={filteredItems}
-            scroll={{ x: 900 }}
+            scroll={{ x: 1080 }}
             pagination={{ pageSize: 10, showSizeChanger: false }}
             locale={{ emptyText: 'Chưa có giao dịch nào.' }}
           />
