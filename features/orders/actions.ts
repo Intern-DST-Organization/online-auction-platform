@@ -107,8 +107,8 @@ export async function checkoutSelectedOrdersAction(
         total_amount: totalAmount,
         payment_method: payload.paymentMethod,
         order_note: payload.orderNote?.trim() || null,
-        order_status: 'paid',
-        paid_at: nowIso,
+        // Lưu ở trạng thái chờ Admin xác nhận đã thanh toán / chưa thanh toán
+        order_status: 'pending_payment',
         updated_at: nowIso,
       } as never)
       .eq('id', orderId)
@@ -119,7 +119,7 @@ export async function checkoutSelectedOrdersAction(
         orderId,
         productTitle,
         ok: false,
-        message: 'Không thể cập nhật trạng thái đơn hàng.',
+        message: 'Không thể lưu thông tin đơn thanh toán.',
       });
       continue;
     }
@@ -128,12 +128,15 @@ export async function checkoutSelectedOrdersAction(
       orderId,
       productTitle,
       ok: true,
-      message: 'Thanh toán thành công.',
+      message: 'Đã tạo đơn thanh toán (chờ Admin xác nhận).',
     });
   }
 
+  revalidatePath('/orders');
+  revalidatePath('/profile');
   revalidatePath('/cart');
   revalidatePath('/bid-history');
+  revalidatePath('/ctrl-7x9k2m/transactions');
 
   const successCount = outcomes.filter((o) => o.ok).length;
   const failCount = outcomes.length - successCount;
@@ -141,7 +144,7 @@ export async function checkoutSelectedOrdersAction(
   if (successCount === 0) {
     return {
       ok: false,
-      message: 'Tất cả đơn hàng đã chọn đều thanh toán thất bại.',
+      message: 'Tất cả đơn hàng đã chọn đều tạo đơn thanh toán thất bại.',
       outcomes,
     };
   }
@@ -150,8 +153,8 @@ export async function checkoutSelectedOrdersAction(
     ok: true,
     message:
       failCount > 0
-        ? `Thanh toán thành công ${successCount} đơn, thất bại ${failCount} đơn.`
-        : `Thanh toán thành công ${successCount} đơn hàng!`,
+        ? `Đã tạo ${successCount} đơn thanh toán (chờ xác nhận), thất bại ${failCount} đơn.`
+        : `Đã tạo ${successCount} đơn thanh toán thành công! Trạng thái: Chưa thanh toán (chờ Admin xác nhận).`,
     outcomes,
   };
 }
