@@ -1,5 +1,6 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
+import { syncExpiredAuctionOrders } from "@/features/orders/sync";
 
 export type SellingApprovalStatus = "pending" | "approved" | "rejected";
 
@@ -73,6 +74,8 @@ export async function getMyOrders(): Promise<ProfileOrderItem[]> {
   } = await supabase.auth.getUser();
 
   if (!user) return [];
+
+  await syncExpiredAuctionOrders();
 
   const { data, error } = await supabase
     .from("orders")

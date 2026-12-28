@@ -1,5 +1,6 @@
 import { connection } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { syncExpiredAuctionOrders } from './sync';
 import type { CartOrderItem, OrderInvoiceDetail } from './types';
 
 type RawPendingOrder = {
@@ -26,6 +27,8 @@ export async function getUserCartOrders(): Promise<CartOrderItem[] | null> {
   } = await supabase.auth.getUser();
 
   if (!user) return null;
+
+  await syncExpiredAuctionOrders();
 
   const { data, error } = await supabase
     .from('orders')

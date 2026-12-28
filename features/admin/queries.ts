@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server';
+import { syncExpiredAuctionOrders } from '@/features/orders/sync';
 import type {
   AdminTransactionItem,
   AdminTransactionStats,
@@ -19,6 +20,8 @@ export async function getAdminTransactionsData(): Promise<{
   items: AdminTransactionItem[];
   stats: AdminTransactionStats;
 }> {
+  await syncExpiredAuctionOrders();
+
   const supabase = await createClient();
 
   const { data, error } = await supabase

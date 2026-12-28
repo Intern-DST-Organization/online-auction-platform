@@ -1,5 +1,6 @@
 import { connection } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { syncExpiredAuctionOrders } from '@/features/orders/sync';
 import type {
   BidHistoryPageData,
   BidHistoryRow,
@@ -38,6 +39,8 @@ export async function getUserBidHistory(): Promise<BidHistoryPageData | null> {
   } = await supabase.auth.getUser();
 
   if (!user) return null;
+
+  await syncExpiredAuctionOrders();
 
   const { data: rawBids, error: bidsError } = await supabase
     .from('bids')
