@@ -115,11 +115,12 @@ export async function checkoutSelectedOrdersAction(
       .eq('buyer_id', user.id);
 
     if (updateError) {
+      console.error('[orders] checkout updateError:', updateError);
       outcomes.push({
         orderId,
         productTitle,
         ok: false,
-        message: 'Không thể lưu thông tin đơn thanh toán.',
+        message: `Không thể lưu thông tin đơn thanh toán (${updateError.message}).`,
       });
       continue;
     }
