@@ -110,6 +110,10 @@ export async function syncExpiredAuctionOrders(): Promise<void> {
         continue;
       }
 
+      const winningPrice = Number(topBid.bid_amount);
+      const serviceFee = Math.round(winningPrice * 0.1);
+      const totalAmount = winningPrice + serviceFee;
+
       const { error: insertError } = await admin
         .from('orders' as never)
         .upsert(
@@ -117,7 +121,9 @@ export async function syncExpiredAuctionOrders(): Promise<void> {
             product_id: product.id,
             buyer_id: topBid.bidder_id,
             seller_id: product.seller_id,
-            winning_price: topBid.bid_amount,
+            winning_price: winningPrice,
+            service_fee: serviceFee,
+            total_amount: totalAmount,
             order_status: 'pending_payment',
             payment_deadline: paymentDeadlineIso,
           } as never,

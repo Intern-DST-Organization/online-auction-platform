@@ -59,14 +59,18 @@ export async function getUserCartOrders(): Promise<CartOrderItem[] | null> {
 
   return ((data ?? []) as unknown as RawPendingOrder[]).map((row) => {
     const winningPrice = Number(row.winning_price);
-    const serviceFee =
+    const rawServiceFee =
       row.service_fee !== null && row.service_fee !== undefined
         ? Number(row.service_fee)
-        : Math.round(winningPrice * 0.1);
-    const totalAmount =
+        : 0;
+    const serviceFee =
+      rawServiceFee > 0 ? rawServiceFee : Math.round(winningPrice * 0.1);
+    const rawTotalAmount =
       row.total_amount !== null && row.total_amount !== undefined
         ? Number(row.total_amount)
-        : winningPrice + serviceFee;
+        : 0;
+    const totalAmount =
+      rawTotalAmount > 0 ? rawTotalAmount : winningPrice + serviceFee;
 
     return {
       orderId: row.id,
@@ -147,15 +151,19 @@ export async function getOrderInvoiceById(
   }
 
   const winningPrice = Number(data.winning_price ?? 0);
-  const serviceFee =
+  const rawServiceFee =
     data.service_fee !== null && data.service_fee !== undefined
       ? Number(data.service_fee)
-      : Math.round(winningPrice * 0.1);
+      : 0;
+  const serviceFee =
+    rawServiceFee > 0 ? rawServiceFee : Math.round(winningPrice * 0.1);
   const shippingFee = 50000;
-  const totalAmount =
+  const rawTotalAmount =
     data.total_amount !== null && data.total_amount !== undefined
       ? Number(data.total_amount)
-      : winningPrice + serviceFee + shippingFee;
+      : 0;
+  const totalAmount =
+    rawTotalAmount > 0 ? rawTotalAmount : winningPrice + serviceFee + shippingFee;
 
   return {
     invoice: {

@@ -91,14 +91,18 @@ export async function getMyOrders(): Promise<ProfileOrderItem[]> {
 
   return (data as unknown as RawProfileOrderRow[]).map((row) => {
     const winningPrice = Number(row.winning_price ?? 0);
-    const serviceFee =
+    const rawServiceFee =
       row.service_fee !== null && row.service_fee !== undefined
         ? Number(row.service_fee)
-        : Math.round(winningPrice * 0.1);
-    const totalAmount =
+        : 0;
+    const serviceFee =
+      rawServiceFee > 0 ? rawServiceFee : Math.round(winningPrice * 0.1);
+    const rawTotalAmount =
       row.total_amount !== null && row.total_amount !== undefined
         ? Number(row.total_amount)
-        : winningPrice + serviceFee;
+        : 0;
+    const totalAmount =
+      rawTotalAmount > 0 ? rawTotalAmount : winningPrice + serviceFee;
 
     return {
       id: row.id,
