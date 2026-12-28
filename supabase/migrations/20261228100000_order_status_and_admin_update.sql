@@ -23,7 +23,11 @@ comment on column public.orders.order_note is
 comment on column public.orders.paid_at is
   'Thời điểm đơn hàng được xác nhận đã thanh toán';
 
--- 2. Mở rộng CHECK constraint cho order_status để tương thích cả 'paid' và 'completed'
+-- 2. Bỏ CHECK constraint cũ trên payment_method (nếu có) để hỗ trợ động mọi cổng từ bảng payment_gateways
+alter table public.orders
+  drop constraint if exists orders_payment_method_check;
+
+-- 3. Mở rộng CHECK constraint cho order_status để tương thích cả 'paid' và 'completed'
 alter table public.orders
   drop constraint if exists orders_order_status_check;
 
