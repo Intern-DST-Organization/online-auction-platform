@@ -26,12 +26,13 @@ import {
   updateAvatarAction,
   updateProfileAction,
 } from "../actions";
-import type { SellingHistoryItem } from "../queries";
+import type { ProfileOrderItem, SellingHistoryItem } from "../queries";
 import {
   profileSchema,
   type ProfileData,
   type ProfileFormValues,
 } from "../validation";
+import { OrderHistoryClient } from "./OrderHistoryClient";
 import { SellingHistoryClient } from "./SellingHistoryClient";
 
 const { Title, Text } = Typography;
@@ -39,7 +40,7 @@ const { Title, Text } = Typography;
 const ALLOWED_AVATAR_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_AVATAR_SIZE_BYTES = 2 * 1024 * 1024; // 2MB
 
-export type ProfileTab = "info" | "sales-history";
+export type ProfileTab = "info" | "orders" | "sales-history";
 
 export interface ProfileNotice {
   type: "success" | "error";
@@ -49,6 +50,7 @@ export interface ProfileNotice {
 interface ProfileFormProps {
   initialData: ProfileData;
   initialNotice?: ProfileNotice | null;
+  orderHistory: ProfileOrderItem[];
   sellingHistory: SellingHistoryItem[];
   initialTab?: ProfileTab;
 }
@@ -56,18 +58,24 @@ interface ProfileFormProps {
 export function ProfileForm({
   initialData,
   initialNotice = null,
+  orderHistory,
   sellingHistory,
 }: ProfileFormProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const tabParam = searchParams.get("tab");
   const activeTab: ProfileTab =
-    searchParams.get("tab") === "sales-history" ? "sales-history" : "info";
+    tabParam === "orders"
+      ? "orders"
+      : tabParam === "sales-history"
+        ? "sales-history"
+        : "info";
 
   const handleTabChange = (tab: ProfileTab) => {
     const nextUrl =
-      tab === "sales-history" ? "/profile?tab=sales-history" : "/profile";
+      tab === "info" ? "/profile" : `/profile?tab=${tab}`;
     router.replace(nextUrl, { scroll: false });
   };
 
@@ -297,6 +305,23 @@ export function ProfileForm({
       ),
     },
     {
+      key: "orders",
+      label: "Đơn hàng của tôi",
+      icon: (
+        <svg
+          className="h-4 w-4 shrink-0"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+        >
+          <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
+          <path d="M3 6h18" />
+          <path d="M16 10a4 4 0 0 1-8 0" />
+        </svg>
+      ),
+    },
+    {
       key: "sales-history",
       label: "Lịch sử đăng ký bán hàng",
       icon: (
@@ -331,7 +356,7 @@ export function ProfileForm({
   ];
 
   const handleMenuClick: MenuProps["onClick"] = ({ key }) => {
-    if (key === "info" || key === "sales-history") {
+    if (key === "info" || key === "orders" || key === "sales-history") {
       handleTabChange(key);
     }
   };
@@ -453,7 +478,9 @@ export function ProfileForm({
 
         {/* Nội dung chính */}
         <Col xs={24} lg={18}>
-          {activeTab === "sales-history" ? (
+          {activeTab === "orders" ? (
+            <OrderHistoryClient items={orderHistory} />
+          ) : activeTab === "sales-history" ? (
             <SellingHistoryClient
               items={sellingHistory}
               registerProductHref="/sell"

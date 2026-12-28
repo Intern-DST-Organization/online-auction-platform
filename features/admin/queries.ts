@@ -1,10 +1,15 @@
 import { createClient } from '@/lib/supabase/server';
-import type { AdminTransactionItem, AdminTransactionStats } from './types';
+import { syncExpiredAuctionOrders } from '@/features/orders/sync';
+import type {
+  AdminTransactionItem,
+  AdminTransactionStats,
+  OrderStatus,
+} from './types';
 
 interface RawOrderRow {
   id: string;
   winning_price: number;
-  order_status: 'pending_payment' | 'completed' | 'expired' | 'failed';
+  order_status: OrderStatus;
   created_at: string;
   products: { title: string } | null;
   buyer: { full_name: string | null } | null;
@@ -15,6 +20,8 @@ export async function getAdminTransactionsData(): Promise<{
   items: AdminTransactionItem[];
   stats: AdminTransactionStats;
 }> {
+  await syncExpiredAuctionOrders();
+
   const supabase = await createClient();
 
   const { data, error } = await supabase
@@ -57,7 +64,9 @@ export async function getAdminTransactionsData(): Promise<{
   }));
 
   const totalTransactions = items.length;
-  const completedItems = items.filter((item) => item.orderStatus === 'completed');
+  const completedItems = items.filter(
+    (item) => item.orderStatus === 'completed' || item.orderStatus === 'paid',
+  );
   const totalRevenue = completedItems.reduce(
     (sum, item) => sum + item.winningPrice,
     0,
