@@ -1,8 +1,20 @@
 'use client';
 
 import { useState } from 'react';
+import {
+  Alert,
+  Avatar,
+  Button,
+  Form,
+  Input,
+  Modal,
+  Tag,
+  Typography,
+} from 'antd';
 import { reviewProductAction } from '../actions';
 import { APPROVAL_STATUS_META, type ProductItem } from '../types';
+
+const { Text, Title } = Typography;
 
 interface ReviewProductModalProps {
   open: boolean;
@@ -39,6 +51,12 @@ function getInitials(name: string): string {
   if (parts.length === 0) return 'ND';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[parts.length - 2][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function getApprovalTagColor(status: ProductItem['approvalStatus']): string {
+  if (status === 'approved') return 'green';
+  if (status === 'rejected') return 'red';
+  return 'gold';
 }
 
 export function ReviewProductModal({
@@ -109,187 +127,205 @@ function ReviewProductForm({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[2px]">
-      <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl">
-        {/* Header */}
-        <div className="flex items-start justify-between border-b border-slate-100 px-6 py-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#d9eaf4] text-[#006591]">
-              <svg
-                className="h-5 w-5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                <path d="m9 12 2 2 4-4" />
-              </svg>
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-slate-900">
-                Kiểm duyệt sản phẩm
-              </h2>
-              <p className="text-xs text-slate-500">
-                Xem xét thông tin sản phẩm trước khi phê duyệt đăng đấu giá.
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
+    <Modal
+      open
+      onCancel={() => {
+        if (submitting === null) onClose();
+      }}
+      centered
+      width={680}
+      closable={submitting === null}
+      mask={{ closable: submitting === null }}
+      footer={
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
+          <Button
+            size="large"
             onClick={onClose}
             disabled={submitting !== null}
-            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
-            aria-label="Đóng"
+            className="w-full! sm:w-auto!"
           >
+            Quay lại
+          </Button>
+          <Button
+            size="large"
+            danger
+            type="primary"
+            loading={submitting === 'rejected'}
+            disabled={submitting !== null && submitting !== 'rejected'}
+            onClick={() => void handleDecision('rejected')}
+            className="w-full! sm:w-auto!"
+          >
+            {submitting === 'rejected' ? 'Đang xử lý...' : 'Không duyệt'}
+          </Button>
+          <Button
+            size="large"
+            type="primary"
+            loading={submitting === 'approved'}
+            disabled={submitting !== null && submitting !== 'approved'}
+            onClick={() => void handleDecision('approved')}
+            className="w-full! bg-[#006591]! hover:bg-[#004f73]! sm:w-auto!"
+          >
+            {submitting === 'approved' ? 'Đang xử lý...' : 'Duyệt'}
+          </Button>
+        </div>
+      }
+      title={
+        <div className="flex items-center gap-3 pr-6">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#d9eaf4] text-[#006591]">
             <svg
-              className="h-4 w-4"
+              className="h-5 w-5"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
               strokeWidth="2"
               strokeLinecap="round"
+              strokeLinejoin="round"
             >
-              <path d="M18 6 6 18M6 6l12 12" />
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              <path d="m9 12 2 2 4-4" />
             </svg>
-          </button>
+          </div>
+          <div className="min-w-0">
+            <Text strong className="block text-base text-slate-900">
+              Kiểm duyệt sản phẩm
+            </Text>
+            <Text type="secondary" className="block text-xs font-normal">
+              Xem xét thông tin sản phẩm trước khi phê duyệt đăng đấu giá.
+            </Text>
+          </div>
+        </div>
+      }
+      styles={{
+        body: {
+          maxHeight: '72vh',
+          overflowY: 'auto',
+          paddingTop: 12,
+        },
+      }}
+    >
+      <div className="space-y-5">
+        {error && <Alert type="error" showIcon title={error} />}
+
+        {/* Thông tin sản phẩm */}
+        <div className="space-y-3.5">
+          <p className="text-[11px] font-bold tracking-wider text-[#2d6a85] uppercase">
+            Thông tin sản phẩm
+          </p>
+
+          <div className="flex items-start gap-3.5 sm:gap-4">
+            {product.imageUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={product.imageUrl}
+                alt={product.title}
+                className="h-16 w-16 shrink-0 rounded-xl border border-slate-200 object-cover sm:h-20 sm:w-20"
+              />
+            ) : (
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-200/80 text-xs text-slate-400 sm:h-20 sm:w-20">
+                No img
+              </div>
+            )}
+
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Tag color="blue" className="m-0! font-semibold!">
+                  #{product.shortCode}
+                </Tag>
+                <Tag
+                  color={getApprovalTagColor(product.approvalStatus)}
+                  className="m-0!"
+                >
+                  {statusMeta.label}
+                </Tag>
+              </div>
+              <Title level={5} className="mt-1.5! mb-0.5! text-slate-900!">
+                {product.title}
+              </Title>
+              <Text type="secondary" className="block text-xs">
+                Chủng loại:{' '}
+                <span className="font-medium text-slate-700">
+                  {product.categoryName}
+                </span>{' '}
+                - Tình trạng:{' '}
+                <span className="font-medium text-slate-700">
+                  {product.condition}
+                </span>
+              </Text>
+            </div>
+          </div>
+
+          {/* 4 ô thông số */}
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
+            <div className="rounded-xl border border-slate-100 bg-slate-50/80 px-3 py-2.5">
+              <p className="text-[11px] text-slate-500">Giá ban đầu</p>
+              <p className="mt-0.5 text-sm font-bold text-[#006591] tabular-nums">
+                {formatVnd(product.startingPrice)}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-100 bg-slate-50/80 px-3 py-2.5">
+              <p className="text-[11px] text-slate-500">Bước giá</p>
+              <p className="mt-0.5 text-sm font-bold text-slate-900 tabular-nums">
+                {formatVnd(product.bidStep)}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-100 bg-slate-50/80 px-3 py-2.5">
+              <p className="text-[11px] text-slate-500">Thời gian bắt đầu</p>
+              <p className="mt-0.5 text-xs font-bold text-slate-900">
+                {formatDateTime(product.startTime)}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-100 bg-slate-50/80 px-3 py-2.5">
+              <p className="text-[11px] text-slate-500">Thời gian kết thúc</p>
+              <p className="mt-0.5 text-xs font-bold text-slate-900">
+                {formatDateTime(product.endTime)}
+              </p>
+            </div>
+          </div>
+
+          {/* Mô tả */}
+          <div className="rounded-xl border border-slate-100 bg-slate-50/80 px-4 py-3 text-xs leading-relaxed text-slate-600">
+            <span className="font-bold text-slate-800">
+              Thông tin sản phẩm:{' '}
+            </span>
+            {product.description || 'Chưa có mô tả chi tiết cho sản phẩm này.'}
+          </div>
         </div>
 
-        {/* Body */}
-        <div className="space-y-5 px-6 py-5">
-          {error && (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
-              {error}
-            </div>
-          )}
-
-          {/* Thông tin sản phẩm */}
-          <div className="space-y-3.5">
-            <p className="text-[11px] font-bold tracking-wider text-[#2d6a85] uppercase">
-              Thông tin sản phẩm
-            </p>
-
-            <div className="flex items-start gap-4">
-              {product.imageUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={product.imageUrl}
-                  alt={product.title}
-                  className="h-20 w-20 shrink-0 rounded-xl border border-slate-200 object-cover"
-                />
-              ) : (
-                <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-200/80 text-xs text-slate-400">
-                  No img
-                </div>
-              )}
-
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center rounded-md bg-sky-50 px-2 py-0.5 text-xs font-semibold text-[#006591]">
-                    #{product.shortCode}
-                  </span>
-                  <span
-                    className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${statusMeta.badgeClass}`}
-                  >
-                    {statusMeta.label}
-                  </span>
-                </div>
-                <h3 className="mt-1.5 text-lg font-bold text-slate-900">
-                  {product.title}
-                </h3>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  Chủng loại:{' '}
-                  <span className="font-medium text-slate-700">
-                    {product.categoryName}
-                  </span>{' '}
-                  • Tình trạng:{' '}
-                  <span className="font-medium text-slate-700">
-                    {product.condition}
-                  </span>
-                </p>
-              </div>
-            </div>
-
-            {/* 4 ô thông số */}
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="rounded-xl border border-slate-100 bg-slate-50/80 px-3.5 py-2.5">
-                <p className="text-[11px] text-slate-500">Giá ban đầu</p>
-                <p className="mt-0.5 text-sm font-bold text-[#006591]">
-                  {formatVnd(product.startingPrice)}
-                </p>
-              </div>
-              <div className="rounded-xl border border-slate-100 bg-slate-50/80 px-3.5 py-2.5">
-                <p className="text-[11px] text-slate-500">Bước giá</p>
-                <p className="mt-0.5 text-sm font-bold text-slate-900">
-                  {formatVnd(product.bidStep)}
-                </p>
-              </div>
-              <div className="rounded-xl border border-slate-100 bg-slate-50/80 px-3.5 py-2.5">
-                <p className="text-[11px] text-slate-500">Thời gian bắt đầu</p>
-                <p className="mt-0.5 text-xs font-bold text-slate-900">
-                  {formatDateTime(product.startTime)}
-                </p>
-              </div>
-              <div className="rounded-xl border border-slate-100 bg-slate-50/80 px-3.5 py-2.5">
-                <p className="text-[11px] text-slate-500">Thời gian kết thúc</p>
-                <p className="mt-0.5 text-xs font-bold text-slate-900">
-                  {formatDateTime(product.endTime)}
-                </p>
-              </div>
-            </div>
-
-            {/* Mô tả */}
-            <div className="rounded-xl border border-slate-100 bg-slate-50/80 px-4 py-3 text-xs leading-relaxed text-slate-600">
-              <span className="font-bold text-slate-800">
-                Thông tin sản phẩm:{' '}
-              </span>
-              {product.description || 'Chưa có mô tả chi tiết cho sản phẩm này.'}
-            </div>
-          </div>
-
-          {/* Thông tin người đăng */}
-          <div className="space-y-2.5">
-            <p className="text-[11px] font-bold tracking-wider text-[#2d6a85] uppercase">
-              Thông tin người đăng
-            </p>
-            <div className="flex items-center gap-3.5 rounded-xl border border-slate-100 bg-slate-50/80 px-4 py-3">
-              {product.sellerAvatarUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={product.sellerAvatarUrl}
-                  alt={product.sellerName}
-                  className="h-10 w-10 shrink-0 rounded-full border border-slate-200 object-cover"
-                />
-              ) : (
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#006591] text-xs font-bold text-white">
-                  {getInitials(product.sellerName)}
-                </div>
-              )}
-              <div className="min-w-0">
-                <p className="truncate text-sm font-bold text-slate-900">
-                  {product.sellerName}
-                </p>
-                <p className="truncate text-xs text-slate-500">
-                  {product.sellerEmail ? `${product.sellerEmail} • ` : ''}
-                  Thành viên từ: {formatMemberSince(product.sellerCreatedAt)} •
-                  Đã đăng: {product.sellerProductCount} sản phẩm
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Lý do không duyệt */}
-          <div>
-            <label
-              htmlFor="reject-reason-input"
-              className="mb-1.5 block text-xs font-semibold text-slate-800"
+        {/* Thông tin người đăng */}
+        <div className="space-y-2.5">
+          <p className="text-[11px] font-bold tracking-wider text-[#2d6a85] uppercase">
+            Thông tin người đăng
+          </p>
+          <div className="flex items-center gap-3 rounded-xl border border-slate-100 bg-slate-50/80 px-3.5 py-3 sm:gap-3.5 sm:px-4">
+            <Avatar
+              size={40}
+              src={product.sellerAvatarUrl || undefined}
+              className="shrink-0! bg-[#006591]! text-xs! font-bold!"
             >
-              Lý do không duyệt (nếu từ chối)
-            </label>
-            <textarea
-              id="reject-reason-input"
+              {getInitials(product.sellerName)}
+            </Avatar>
+            <div className="min-w-0 flex-1">
+              <Text strong className="block truncate text-sm text-slate-900">
+                {product.sellerName}
+              </Text>
+              <Text type="secondary" className="block text-xs">
+                {product.sellerEmail ? `${product.sellerEmail} • ` : ''}
+                Thành viên từ: {formatMemberSince(product.sellerCreatedAt)} • Đã
+                đăng: {product.sellerProductCount} sản phẩm
+              </Text>
+            </div>
+          </div>
+        </div>
+
+        {/* Lý do không duyệt */}
+        <Form layout="vertical" requiredMark={false}>
+          <Form.Item
+            label="Lý do không duyệt (nếu từ chối)"
+            validateStatus={fieldErrors.rejectReason ? 'error' : undefined}
+            help={fieldErrors.rejectReason}
+            className="mb-0!"
+          >
+            <Input.TextArea
               rows={3}
               value={rejectReason}
               onChange={(e) => {
@@ -299,67 +335,10 @@ function ReviewProductForm({
                 }
               }}
               placeholder="Nhập lý do chi tiết để gửi thông báo cho người đăng..."
-              className="w-full resize-y rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-700 placeholder:text-slate-400 focus:border-[#006591] focus:outline-none"
             />
-            {fieldErrors.rejectReason && (
-              <p className="mt-1 text-xs text-red-600">
-                {fieldErrors.rejectReason}
-              </p>
-            )}
-          </div>
-        </div>
-
-        {/* Footer */}
-        <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-100 px-6 py-4">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={submitting !== null}
-            className="inline-flex h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-          >
-            Quay lại
-          </button>
-          <button
-            type="button"
-            onClick={() => handleDecision('rejected')}
-            disabled={submitting !== null}
-            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#dc2626] px-5 text-sm font-semibold text-white hover:bg-[#b91c1c] disabled:opacity-60"
-          >
-            <svg
-              className="h-4 w-4"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-            >
-              <circle cx="12" cy="12" r="9" />
-              <path d="m15 9-6 6M9 9l6 6" />
-            </svg>
-            {submitting === 'rejected' ? 'Đang xử lý...' : 'Không duyệt'}
-          </button>
-          <button
-            type="button"
-            onClick={() => handleDecision('approved')}
-            disabled={submitting !== null}
-            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#006591] px-5 text-sm font-semibold text-white hover:bg-[#004f73] disabled:opacity-60"
-          >
-            <svg
-              className="h-4 w-4"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <circle cx="12" cy="12" r="9" />
-              <path d="m9 12 2 2 4-4" />
-            </svg>
-            {submitting === 'approved' ? 'Đang xử lý...' : 'Duyệt'}
-          </button>
-        </div>
+          </Form.Item>
+        </Form>
       </div>
-    </div>
+    </Modal>
   );
 }
