@@ -30,9 +30,11 @@ export interface ChatSnapshot {
   conversation: ChatConversation;
   messages: ChatMessage[];
   participantLabel: string;
+  participantAvatarUrl: string | null;
 }
 
 export interface AdminConversationSummary extends ChatConversation {
   assigned_admin_name: string | null;
   participant_label: string;
+  participant_avatar_url: string | null;
 }

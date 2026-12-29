@@ -12,6 +12,8 @@ import {
   updateChatConversation,
 } from '../actions';
 import type { AdminConversationSummary, ChatConversation, ChatMessage } from '../types';
+import { ChatAvatar } from './ChatAvatar';
+import { ChatEmojiPicker } from './ChatEmojiPicker';
 
 function formatDate(value: string): string {
   return new Intl.DateTimeFormat('vi-VN', {
@@ -190,26 +192,36 @@ export function AdminInbox() {
                       selectedId === item.id ? 'bg-primary/5' : ''
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="truncate text-sm font-semibold text-on-surface">
-                        {item.participant_label}
-                      </span>
-                      <span className="shrink-0 text-[10px] text-on-surface-variant">
-                        {formatDate(item.last_message_at)}
-                      </span>
-                    </div>
-                    <p className="mt-1 truncate text-xs text-on-surface-variant">
-                      {item.last_message_preview ?? 'Chưa có tin nhắn'}
-                    </p>
-                    <div className="mt-2 flex items-center justify-between">
-                      <span className="text-[10px] font-medium uppercase text-primary">
-                        {item.status === 'open' ? 'Đang mở' : 'Đã đóng'}
-                      </span>
-                      {item.admin_unread_count > 0 ? (
-                        <span className="rounded-full bg-urgent px-2 py-0.5 text-[10px] font-bold text-white">
-                          {item.admin_unread_count} mới
-                        </span>
-                      ) : null}
+                    <div className="flex items-start gap-2.5">
+                      <ChatAvatar
+                        src={item.participant_avatar_url}
+                        label={item.participant_label}
+                        variant={item.user_id ? 'user' : 'visitor'}
+                        size="md"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="truncate text-sm font-semibold text-on-surface">
+                            {item.participant_label}
+                          </span>
+                          <span className="shrink-0 text-[10px] text-on-surface-variant">
+                            {formatDate(item.last_message_at)}
+                          </span>
+                        </div>
+                        <p className="mt-1 truncate text-xs text-on-surface-variant">
+                          {item.last_message_preview ?? 'Chưa có tin nhắn'}
+                        </p>
+                        <div className="mt-2 flex items-center justify-between">
+                          <span className="text-[10px] font-medium uppercase text-primary">
+                            {item.status === 'open' ? 'Đang mở' : 'Đã đóng'}
+                          </span>
+                          {item.admin_unread_count > 0 ? (
+                            <span className="rounded-full bg-urgent px-2 py-0.5 text-[10px] font-bold text-white">
+                              {item.admin_unread_count} mới
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
                     </div>
                   </button>
                 );
@@ -226,16 +238,29 @@ export function AdminInbox() {
           ) : (
             <>
               <header className="flex items-center justify-between border-b border-outline-variant/60 px-4 py-3">
-                <div>
-                  <p className="font-semibold text-on-surface">
-                    {selectedSummary?.participant_label ??
+                <div className="flex items-center gap-3">
+                  <ChatAvatar
+                    src={selectedSummary?.participant_avatar_url ?? null}
+                    label={
+                      selectedSummary?.participant_label ??
                       (selected.user_id
                         ? `User ${selected.user_id.slice(0, 8)}`
-                        : `Khách #${selected.visitor_code ?? '????'}`)}
-                  </p>
-                  <p className="text-xs text-on-surface-variant">
-                    {selected.assigned_admin_id ? 'Đã có Admin phụ trách' : 'Chưa phân công'}
-                  </p>
+                        : `Khách #${selected.visitor_code ?? '????'}`)
+                    }
+                    variant={selected.user_id ? 'user' : 'visitor'}
+                    size="md"
+                  />
+                  <div>
+                    <p className="font-semibold text-on-surface">
+                      {selectedSummary?.participant_label ??
+                        (selected.user_id
+                          ? `User ${selected.user_id.slice(0, 8)}`
+                          : `Khách #${selected.visitor_code ?? '????'}`)}
+                    </p>
+                    <p className="text-xs text-on-surface-variant">
+                      {selected.assigned_admin_id ? 'Đã có Admin phụ trách' : 'Chưa phân công'}
+                    </p>
+                  </div>
                 </div>
                 <div className="flex items-center gap-2">
                   {!selected.assigned_admin_id ? (
@@ -258,29 +283,60 @@ export function AdminInbox() {
               </header>
 
               <div className="flex-1 space-y-3 overflow-y-auto bg-[#f7f9fb] p-4">
-                {messages.map((item) => (
-                  <div key={item.id} className={item.sender_type === 'admin' ? 'text-right' : 'text-left'}>
-                    <span className="mb-1 block text-[11px] font-medium text-on-surface-variant">
-                      {item.sender_type === 'admin' ? 'Bạn - Admin' : item.sender_type === 'user' ? 'User' : 'Visitor'}
-                    </span>
+                {messages.map((item) => {
+                  const isAdminMessage = item.sender_type === 'admin';
+                  const participantLabel =
+                    selectedSummary?.participant_label ??
+                    (item.sender_type === 'user' ? 'User' : 'Visitor');
+                  return (
                     <div
-                      className={`inline-block max-w-[78%] rounded-2xl px-3 py-2 text-left text-sm leading-5 ${
-                        item.sender_type === 'admin'
-                          ? 'rounded-br-md bg-primary text-white'
-                          : 'rounded-bl-md border border-outline-variant/60 bg-white text-on-surface'
-                      }`}
+                      key={item.id}
+                      className={`flex items-end gap-2 ${isAdminMessage ? 'justify-end' : 'justify-start'}`}
                     >
-                      {item.body}
+                      {!isAdminMessage ? (
+                        <ChatAvatar
+                          src={selectedSummary?.participant_avatar_url ?? null}
+                          label={participantLabel}
+                          variant={item.sender_type === 'user' ? 'user' : 'visitor'}
+                          size="sm"
+                        />
+                      ) : null}
+                      <div className={`max-w-[74%] ${isAdminMessage ? 'text-right' : 'text-left'}`}>
+                        <span className="mb-1 block text-[11px] font-medium text-on-surface-variant">
+                          {isAdminMessage ? 'Bạn - Admin' : participantLabel}
+                        </span>
+                        <div
+                          className={`inline-block max-w-full whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-left text-sm leading-5 ${
+                            isAdminMessage
+                              ? 'rounded-br-md bg-primary text-white'
+                              : 'rounded-bl-md border border-outline-variant/60 bg-white text-on-surface'
+                          }`}
+                        >
+                          {item.body}
+                        </div>
+                        <span className="mt-1 block text-[10px] text-on-surface-variant">
+                          {formatTime(item.created_at)}
+                        </span>
+                      </div>
+                      {isAdminMessage ? (
+                        <ChatAvatar label="Admin" variant="admin" size="sm" />
+                      ) : null}
                     </div>
-                    <span className="mt-1 block text-[10px] text-on-surface-variant">
-                      {formatTime(item.created_at)}
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               <form onSubmit={handleSubmit} className="border-t border-outline-variant/60 p-3">
                 <div className="flex items-end gap-2">
+                  <ChatEmojiPicker
+                    disabled={isSending}
+                    align="left"
+                    onSelect={(emoji) => {
+                      setMessage((current) =>
+                        current.length + emoji.length <= 5000 ? current + emoji : current,
+                      );
+                    }}
+                  />
                   <textarea
                     value={message}
                     maxLength={5000}

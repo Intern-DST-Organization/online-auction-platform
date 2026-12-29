@@ -200,12 +200,21 @@ export async function getChatSnapshot(): Promise<ActionResult<ChatSnapshot>> {
     const { userId } = await getAuthContext();
     const { conversation, participantLabel } = await getOrCreateConversation(userId);
     const admin = createAdminClient();
-    const { data, error } = await admin
-      .from('chat_messages')
-      .select(MESSAGE_SELECT)
-      .eq('conversation_id', conversation.id)
-      .order('created_at', { ascending: true })
-      .limit(100);
+    const [{ data, error }, profileResult] = await Promise.all([
+      admin
+        .from('chat_messages')
+        .select(MESSAGE_SELECT)
+        .eq('conversation_id', conversation.id)
+        .order('created_at', { ascending: true })
+        .limit(100),
+      userId
+        ? admin
+            .from('profiles')
+            .select('avatar_url')
+            .eq('id', userId)
+            .maybeSingle<{ avatar_url: string | null }>()
+        : Promise.resolve({ data: null }),
+    ]);
 
     if (error) throw error;
 
@@ -215,6 +224,7 @@ export async function getChatSnapshot(): Promise<ActionResult<ChatSnapshot>> {
         conversation,
         messages: asMessages(data),
         participantLabel,
+        participantAvatarUrl: profileResult.data?.avatar_url ?? null,
       },
     };
   } catch {
@@ -290,26 +300,49 @@ export async function getAdminConversations(): Promise<
       .order('last_message_at', { ascending: false });
 
     if (error) throw error;
-    const conversations = await Promise.all((data ?? []).map(async (item) => {
-      const row = item as unknown as ChatConversation & {
-        assigned_admin?: { full_name: string | null } | null;
-      };
-      let participantLabel = `Khách #${row.visitor_code ?? '????'}`;
-      if (row.user_id) {
-        const { data: authUser } = await admin.auth.admin.getUserById(row.user_id);
-        const metadata = authUser.user?.user_metadata ?? {};
-        const username =
-          typeof metadata.username === 'string' && metadata.username.trim()
-            ? metadata.username.trim()
-            : authUser.user?.email?.split('@')[0] ?? row.user_id.slice(0, 8);
-        participantLabel = username;
+    const rawRows = (data ?? []) as unknown as Array<
+      ChatConversation & { assigned_admin?: { full_name: string | null } | null }
+    >;
+
+    const userIds = Array.from(
+      new Set(rawRows.map((row) => row.user_id).filter((id): id is string => Boolean(id))),
+    );
+    const avatarByUserId = new Map<string, string | null>();
+
+    if (userIds.length > 0) {
+      const { data: profiles } = await admin
+        .from('profiles')
+        .select('id, avatar_url')
+        .in('id', userIds)
+        .returns<Array<{ id: string; avatar_url: string | null }>>();
+
+      for (const profile of profiles ?? []) {
+        avatarByUserId.set(profile.id, profile.avatar_url ?? null);
       }
-      return {
-        ...row,
-        assigned_admin_name: row.assigned_admin?.full_name ?? null,
-        participant_label: participantLabel,
-      } as AdminConversationSummary;
-    }));
+    }
+
+    const conversations = await Promise.all(
+      rawRows.map(async (row) => {
+        let participantLabel = `Khách #${row.visitor_code ?? '????'}`;
+        if (row.user_id) {
+          const { data: authUser } = await admin.auth.admin.getUserById(row.user_id);
+          const metadata = authUser.user?.user_metadata ?? {};
+          const username =
+            typeof metadata.username === 'string' && metadata.username.trim()
+              ? metadata.username.trim()
+              : authUser.user?.email?.split('@')[0] ?? row.user_id.slice(0, 8);
+          participantLabel = username;
+        }
+        return {
+          ...row,
+          assigned_admin_name: row.assigned_admin?.full_name ?? null,
+          participant_label: participantLabel,
+          participant_avatar_url: row.user_id
+            ? avatarByUserId.get(row.user_id) ?? null
+            : null,
+        } as AdminConversationSummary;
+      }),
+    );
     return { success: true, data: asAdminConversations(conversations) };
   } catch (error) {
     return {

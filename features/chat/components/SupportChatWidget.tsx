@@ -6,6 +6,8 @@ import { createClient } from '@/lib/supabase/client';
 import { AUTH_STATE_CHANGED_EVENT } from '@/lib/auth-events';
 import { getChatSnapshot, markChatRead, sendChatMessage } from '../actions';
 import type { ChatMessage, ChatSnapshot } from '../types';
+import { ChatAvatar } from './ChatAvatar';
+import { ChatEmojiPicker } from './ChatEmojiPicker';
 
 const HOTLINE = '0957465734';
 
@@ -142,25 +144,43 @@ export function SupportChatWidgetContent() {
 
             {snapshot?.messages.map((item) => {
               const isMine = item.sender_type !== 'admin';
+              const senderLabel =
+                item.sender_type === 'admin'
+                  ? 'Admin'
+                  : snapshot.participantLabel;
               return (
-                <div key={item.id} className={isMine ? 'text-right' : 'text-left'}>
-                  <p className="mb-1 text-[11px] font-medium text-on-surface-variant">
-                    {item.sender_type === 'admin'
-                      ? 'Admin'
-                      : snapshot.participantLabel}
-                  </p>
-                  <div
-                    className={`inline-block max-w-[88%] rounded-2xl px-3 py-2 text-left text-sm leading-5 ${
-                      isMine
-                        ? 'rounded-br-md bg-[#006f9b] text-white'
-                        : 'rounded-bl-md border border-outline-variant/60 bg-white text-on-surface'
-                    }`}
-                  >
-                    {item.body}
+                <div
+                  key={item.id}
+                  className={`flex items-end gap-2 ${isMine ? 'justify-end' : 'justify-start'}`}
+                >
+                  {!isMine ? (
+                    <ChatAvatar label="Admin" variant="admin" size="sm" />
+                  ) : null}
+                  <div className={`max-w-[78%] ${isMine ? 'text-right' : 'text-left'}`}>
+                    <p className="mb-1 text-[11px] font-medium text-on-surface-variant">
+                      {senderLabel}
+                    </p>
+                    <div
+                      className={`inline-block max-w-full whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-left text-sm leading-5 ${
+                        isMine
+                          ? 'rounded-br-md bg-[#006f9b] text-white'
+                          : 'rounded-bl-md border border-outline-variant/60 bg-white text-on-surface'
+                      }`}
+                    >
+                      {item.body}
+                    </div>
+                    <p className="mt-1 text-[10px] text-on-surface-variant">
+                      {formatMessageTime(item.created_at)}
+                    </p>
                   </div>
-                  <p className="mt-1 text-[10px] text-on-surface-variant">
-                    {formatMessageTime(item.created_at)}
-                  </p>
+                  {isMine ? (
+                    <ChatAvatar
+                      src={snapshot.participantAvatarUrl}
+                      label={snapshot.participantLabel}
+                      variant={item.sender_type === 'user' ? 'user' : 'visitor'}
+                      size="sm"
+                    />
+                  ) : null}
                 </div>
               );
             })}
@@ -168,6 +188,16 @@ export function SupportChatWidgetContent() {
 
           <form onSubmit={handleSubmit} className="border-t border-outline-variant/60 bg-white p-3">
             <div className="flex items-end gap-2">
+              <ChatEmojiPicker
+                disabled={isSending}
+                align="left"
+                onSelect={(emoji) => {
+                  setMessage((current) =>
+                    current.length + emoji.length <= 5000 ? current + emoji : current,
+                  );
+                  setError(null);
+                }}
+              />
               <textarea
                 value={message}
                 maxLength={5000}
