@@ -2,6 +2,27 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Checkbox,
+  Col,
+  Divider,
+  Empty,
+  Form,
+  Input,
+  Pagination,
+  Row,
+  Select,
+  Space,
+  Table,
+  Tabs,
+  Tag,
+  Typography,
+  type TableColumnsType,
+} from 'antd';
 import * as yup from 'yup';
 import { ADMIN_BASE_PATH } from '@/lib/admin-path';
 import { restoreMembersAction } from '../actions';
@@ -19,6 +40,8 @@ import { CreateMemberModal } from './CreateMemberModal';
 import { DeleteMemberModal } from './DeleteMemberModal';
 import { LockMemberModal } from './LockMemberModal';
 import { UnlockMemberModal } from './UnlockMemberModal';
+
+const { Title, Text } = Typography;
 
 interface MemberManagementClientProps {
   members: MemberItem[];
@@ -54,6 +77,23 @@ function serializeFilters(f: MemberFilterValues): string {
   });
 }
 
+function getRankTagColor(rank: MemberItem['rank']): string {
+  switch (rank) {
+    case 'diamond':
+      return 'cyan';
+    case 'platinum':
+      return 'purple';
+    case 'gold':
+      return 'gold';
+    case 'silver':
+      return 'default';
+    case 'bronze':
+      return 'orange';
+    default:
+      return 'default';
+  }
+}
+
 export function MemberManagementClient({
   members,
   total,
@@ -82,13 +122,6 @@ export function MemberManagementClient({
   const lastAppliedFiltersRef = useRef<string>(serializeFilters(initialFilters));
   const isTrashView = view === 'trash';
   const isBulkRestoring = restoringIds.length > 0;
-
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const startItem = total === 0 ? 0 : (page - 1) * pageSize + 1;
-  const endItem = Math.min(total, page * pageSize);
-
-  const allSelected =
-    members.length > 0 && members.every((m) => selectedIds.includes(m.id));
 
   const selectedMembers = useMemo(
     () => members.filter((m) => selectedIds.includes(m.id)),
@@ -168,8 +201,7 @@ export function MemberManagementClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters, view]);
 
-  const handleFilterSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleFilterSubmit = async () => {
     setNotice(null);
 
     try {
@@ -246,20 +278,6 @@ export function MemberManagementClient({
     }
   };
 
-  const toggleAll = () => {
-    if (allSelected) {
-      setSelectedIds([]);
-    } else {
-      setSelectedIds(members.map((m) => m.id));
-    }
-  };
-
-  const toggleOne = (id: string) => {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
-    );
-  };
-
   const handleModalSuccess = (message: string) => {
     setShowCreateModal(false);
     setShowLockModal(false);
@@ -271,34 +289,243 @@ export function MemberManagementClient({
     router.refresh();
   };
 
+  const columns: TableColumnsType<MemberItem> = [
+    {
+      title: 'ID',
+      dataIndex: 'memberCode',
+      key: 'memberCode',
+      width: 100,
+      render: (code: string) => (
+        <Text strong className="whitespace-nowrap text-[#006591]!">
+          #{code}
+        </Text>
+      ),
+    },
+    {
+      title: 'Tên thành viên',
+      dataIndex: 'fullName',
+      key: 'fullName',
+      render: (fullName: string, member) => (
+        <div>
+          <Text strong className="block text-slate-900">
+            {fullName}
+          </Text>
+          {!isTrashView && member.isLocked && (
+            <Tag color="red" className="mt-1! m-0! text-[10px]! font-semibold!">
+              Đang khóa
+            </Tag>
+          )}
+        </div>
+      ),
+    },
+    {
+      title: 'Địa chỉ',
+      dataIndex: 'address',
+      key: 'address',
+      render: (address: string) => (
+        <Text className="text-slate-600">{address || '—'}</Text>
+      ),
+    },
+    {
+      title: 'Xếp hạng',
+      key: 'rank',
+      render: (_value, member) => {
+        const evaluation = evaluateContributionStatus(member.contributionPoints);
+        const displayRank =
+          evaluation.tier.rank === 'none' ? member.rank : evaluation.tier.rank;
+        const rankInfo = RANK_META[displayRank];
+
+        if (evaluation.penalty.shouldWarn && !isTrashView) {
+          return (
+            <Tag color="red" className="m-0! font-medium!">
+              Cảnh báo
+            </Tag>
+          );
+        }
+
+        return (
+          <Tag
+            color={getRankTagColor(displayRank)}
+            title={evaluation.tier.benefitText || undefined}
+            className="m-0! font-medium!"
+          >
+            {rankInfo.label}
+          </Tag>
+        );
+      },
+    },
+    {
+      title: 'Email',
+      dataIndex: 'email',
+      key: 'email',
+      render: (email: string) => (
+        <Text className="text-slate-600">{email}</Text>
+      ),
+    },
+    ...(isTrashView
+      ? ([
+          {
+            title: 'Lý do xóa',
+            dataIndex: 'deleteReason',
+            key: 'deleteReason',
+            render: (reason: string | null | undefined) => (
+              <Text type="secondary" className="block max-w-52 text-xs">
+                {reason || '—'}
+              </Text>
+            ),
+          },
+          {
+            title: 'Ngày xóa',
+            dataIndex: 'deletedAt',
+            key: 'deletedAt',
+            render: (deletedAt: string | null | undefined) => (
+              <Text type="secondary" className="whitespace-nowrap text-xs">
+                {formatDateTime(deletedAt)}
+              </Text>
+            ),
+          },
+          {
+            title: 'Khôi phục',
+            key: 'restore',
+            align: 'right',
+            render: (_value: unknown, member: MemberItem) => {
+              const isRowRestoring = restoringIds.includes(member.id);
+              return (
+                <Button
+                  size="small"
+                  loading={isRowRestoring}
+                  disabled={isBulkRestoring && !isRowRestoring}
+                  onClick={() => void handleRestoreMembers([member.id])}
+                  className="border-emerald-200! bg-emerald-50! font-semibold! text-emerald-700! hover:bg-emerald-100!"
+                >
+                  {isRowRestoring ? 'Đang khôi phục...' : 'Khôi phục'}
+                </Button>
+              );
+            },
+          },
+        ] satisfies TableColumnsType<MemberItem>)
+      : ([
+          {
+            title: 'SĐT',
+            dataIndex: 'phone',
+            key: 'phone',
+            render: (phone: string) => (
+              <Text className="whitespace-nowrap text-slate-600">
+                {phone || '—'}
+              </Text>
+            ),
+          },
+          {
+            title: 'Lần đăng nhập cuối',
+            dataIndex: 'lastLoginAt',
+            key: 'lastLoginAt',
+            render: (lastLoginAt: string | null | undefined) => (
+              <Text type="secondary" className="whitespace-nowrap text-xs">
+                {formatDateTime(lastLoginAt)}
+              </Text>
+            ),
+          },
+          {
+            title: 'Điểm cống hiến',
+            dataIndex: 'contributionPoints',
+            key: 'contributionPoints',
+            align: 'right',
+            render: (points: number) => {
+              const evaluation = evaluateContributionStatus(points);
+              const isNegativePoints = points < 0;
+              return (
+                <div>
+                  <Text
+                    strong
+                    className={`tabular-nums ${
+                      isNegativePoints ? 'text-red-600!' : 'text-slate-900!'
+                    }`}
+                  >
+                    {points.toLocaleString('en-US')}
+                  </Text>
+                  {evaluation.penalty.shouldWarn && (
+                    <div className="mt-0.5 text-[11px] font-medium text-red-600">
+                      {evaluation.penalty.penaltyText}
+                    </div>
+                  )}
+                </div>
+              );
+            },
+          },
+        ] satisfies TableColumnsType<MemberItem>)),
+  ];
+
+  const tabItems = [
+    {
+      key: 'active',
+      label: (
+        <Space size={8}>
+          <span>Danh sách thành viên</span>
+          <Badge
+            count={activeTotal}
+            showZero
+            color={!isTrashView ? '#e0f2fe' : '#e2e8f0'}
+            styles={{
+              indicator: {
+                color: !isTrashView ? '#006591' : '#475569',
+                fontWeight: 600,
+              },
+            }}
+          />
+        </Space>
+      ),
+    },
+    {
+      key: 'trash',
+      label: (
+        <Space size={8}>
+          <span>Thùng rác</span>
+          <Badge
+            count={trashedTotal}
+            showZero
+            color={isTrashView ? '#e0f2fe' : '#e2e8f0'}
+            styles={{
+              indicator: {
+                color: isTrashView ? '#006591' : '#475569',
+                fontWeight: 600,
+              },
+            }}
+          />
+        </Space>
+      ),
+    },
+  ];
+
   return (
     <div className="space-y-5">
       {/* Header + Toolbar */}
       <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
+          <Title level={3} className="mb-1! text-slate-900!">
             Quản lý thành viên
-          </h1>
-          <p className="mt-1 text-sm text-slate-500">
+          </Title>
+          <Text type="secondary" className="text-sm">
             Kiểm soát tài khoản, phân loại xếp hạng và quản lý trạng thái khóa
             thành viên.
-          </p>
+          </Text>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <Space wrap size={8}>
           {isTrashView ? (
-            <button
-              type="button"
+            <Button
+              size="large"
+              type="primary"
+              loading={isBulkRestoring}
               disabled={selectedIds.length === 0 || isBulkRestoring}
-              onClick={() => handleRestoreMembers(selectedIds)}
-              className="inline-flex h-10 items-center justify-center rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-55"
+              onClick={() => void handleRestoreMembers(selectedIds)}
+              className="bg-emerald-600! hover:bg-emerald-700!"
             >
               Khôi phục đã chọn
-            </button>
+            </Button>
           ) : (
             <>
-              <button
-                type="button"
+              <Button
+                size="large"
                 disabled={selectedIds.length !== 1}
                 title={
                   selectedIds.length !== 1
@@ -309,467 +536,406 @@ export function MemberManagementClient({
                   setNotice(null);
                   setShowAdjustPointsModal(true);
                 }}
-                className="inline-flex h-10 items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-4 text-sm font-medium text-[#006591] hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-50"
+                className="border-sky-200! bg-sky-50! text-[#006591]! hover:bg-sky-100!"
               >
                 Điểm cống hiến
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                size="large"
                 disabled={selectedIds.length === 0}
                 onClick={() => {
                   setNotice(null);
                   setShowDeleteModal(true);
                 }}
-                className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Xóa
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                size="large"
+                danger
                 disabled={selectedIds.length === 0}
                 onClick={() => {
                   setNotice(null);
                   setShowLockModal(true);
                 }}
-                className="inline-flex h-10 items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 text-sm font-medium text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Khóa
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                size="large"
                 disabled={selectedIds.length === 0}
                 onClick={() => {
                   setNotice(null);
                   setShowUnlockModal(true);
                 }}
-                className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Mở Khóa
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                size="large"
+                type="primary"
                 onClick={() => {
                   setNotice(null);
                   setShowCreateModal(true);
                 }}
-                className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#006591] px-4 text-sm font-semibold text-white hover:bg-[#004f73]"
+                className="bg-[#006591]! hover:bg-[#004f73]!"
               >
-                <span>+</span>
-                Thêm mới
-              </button>
+                + Thêm mới
+              </Button>
             </>
           )}
-        </div>
+        </Space>
       </div>
 
-      {/* Tabs đồng bộ kiểu Quản lý sản phẩm */}
-      <div className="flex items-center gap-6 border-b border-slate-200">
-        <button
-          type="button"
-          onClick={() => handleSwitchView('active')}
-          className={`relative inline-flex items-center gap-2 pb-3 text-sm font-semibold transition-colors ${
-            !isTrashView
-              ? 'text-[#006591]'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <span>Danh sách thành viên</span>
-          <span
-            className={`inline-flex min-w-6 items-center justify-center rounded-full px-1.5 py-0.5 text-xs font-semibold tabular-nums ${
-              !isTrashView
-                ? 'bg-sky-100 text-[#006591]'
-                : 'bg-slate-100 text-slate-600'
-            }`}
-          >
-            {activeTotal}
-          </span>
-          {!isTrashView && (
-            <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#006591]" />
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => handleSwitchView('trash')}
-          className={`relative inline-flex items-center gap-2 pb-3 text-sm font-semibold transition-colors ${
-            isTrashView
-              ? 'text-[#006591]'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <span>Thùng rác</span>
-          <span
-            className={`inline-flex min-w-6 items-center justify-center rounded-full px-1.5 py-0.5 text-xs font-semibold tabular-nums ${
-              isTrashView
-                ? 'bg-sky-100 text-[#006591]'
-                : 'bg-slate-100 text-slate-600'
-            }`}
-          >
-            {trashedTotal}
-          </span>
-          {isTrashView && (
-            <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#006591]" />
-          )}
-        </button>
-      </div>
+      {/* Tabs */}
+      <Tabs
+        activeKey={view}
+        items={tabItems}
+        onChange={(key) => handleSwitchView(key as MemberView)}
+        className="mb-0!"
+      />
 
       {notice && (
-        <div
-          className={`rounded-xl border px-4 py-3 text-sm ${
-            notice.type === 'success'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-              : 'border-red-200 bg-red-50 text-red-700'
-          }`}
-        >
-          {notice.text}
-        </div>
+        <Alert
+          type={notice.type}
+          showIcon
+          closable
+          onClose={() => setNotice(null)}
+          title={notice.text}
+        />
       )}
 
       {/* Card bộ lọc */}
-      <form
-        onSubmit={handleFilterSubmit}
-        noValidate
-        className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+      <Card
+        className="rounded-2xl border-slate-200 shadow-sm"
+        styles={{ body: { padding: 20 } }}
       >
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600">
-              ID thành viên
-            </label>
-            <input
-              type="text"
-              value={filters.memberCode}
-              onChange={(e) =>
-                setFilters((p) => ({ ...p, memberCode: e.target.value }))
-              }
-              placeholder="VD: MB-8492"
-              className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm focus:border-[#006591] focus:outline-none"
-            />
-            {filterErrors.memberCode && (
-              <p className="mt-1 text-xs text-red-600">
-                {filterErrors.memberCode}
-              </p>
-            )}
-          </div>
+        <Form
+          layout="vertical"
+          requiredMark={false}
+          onFinish={handleFilterSubmit}
+        >
+          <Row gutter={[16, 12]}>
+            <Col xs={24} sm={12} lg={5}>
+              <Form.Item
+                label="ID thành viên"
+                validateStatus={filterErrors.memberCode ? 'error' : undefined}
+                help={filterErrors.memberCode}
+                className="mb-0!"
+              >
+                <Input
+                  size="large"
+                  allowClear
+                  value={filters.memberCode}
+                  onChange={(e) =>
+                    setFilters((p) => ({ ...p, memberCode: e.target.value }))
+                  }
+                  placeholder="VD: MB-8492"
+                />
+              </Form.Item>
+            </Col>
 
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600">
-              Tên thành viên
-            </label>
-            <input
-              type="text"
-              value={filters.fullName}
-              onChange={(e) =>
-                setFilters((p) => ({ ...p, fullName: e.target.value }))
-              }
-              placeholder="Nhập tên..."
-              className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm focus:border-[#006591] focus:outline-none"
-            />
-            {filterErrors.fullName && (
-              <p className="mt-1 text-xs text-red-600">
-                {filterErrors.fullName}
-              </p>
-            )}
-          </div>
+            <Col xs={24} sm={12} lg={5}>
+              <Form.Item
+                label="Tên thành viên"
+                validateStatus={filterErrors.fullName ? 'error' : undefined}
+                help={filterErrors.fullName}
+                className="mb-0!"
+              >
+                <Input
+                  size="large"
+                  allowClear
+                  value={filters.fullName}
+                  onChange={(e) =>
+                    setFilters((p) => ({ ...p, fullName: e.target.value }))
+                  }
+                  placeholder="Nhập tên..."
+                />
+              </Form.Item>
+            </Col>
 
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600">
-              Địa chỉ
-            </label>
-            <input
-              type="text"
-              value={filters.address}
-              onChange={(e) =>
-                setFilters((p) => ({ ...p, address: e.target.value }))
-              }
-              placeholder="Tỉnh/Thành phố..."
-              className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm focus:border-[#006591] focus:outline-none"
-            />
-            {filterErrors.address && (
-              <p className="mt-1 text-xs text-red-600">
-                {filterErrors.address}
-              </p>
-            )}
-          </div>
+            <Col xs={24} sm={12} lg={5}>
+              <Form.Item
+                label="Địa chỉ"
+                validateStatus={filterErrors.address ? 'error' : undefined}
+                help={filterErrors.address}
+                className="mb-0!"
+              >
+                <Input
+                  size="large"
+                  allowClear
+                  value={filters.address}
+                  onChange={(e) =>
+                    setFilters((p) => ({ ...p, address: e.target.value }))
+                  }
+                  placeholder="Tỉnh/Thành phố..."
+                />
+              </Form.Item>
+            </Col>
 
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600">
-              Email
-            </label>
-            <input
-              type="text"
-              value={filters.email}
-              onChange={(e) =>
-                setFilters((p) => ({ ...p, email: e.target.value }))
-              }
-              placeholder="name@domain.com"
-              className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm focus:border-[#006591] focus:outline-none"
-            />
-            {filterErrors.email && (
-              <p className="mt-1 text-xs text-red-600">{filterErrors.email}</p>
-            )}
-          </div>
+            <Col xs={24} sm={12} lg={5}>
+              <Form.Item
+                label="Email"
+                validateStatus={filterErrors.email ? 'error' : undefined}
+                help={filterErrors.email}
+                className="mb-0!"
+              >
+                <Input
+                  size="large"
+                  allowClear
+                  value={filters.email}
+                  onChange={(e) =>
+                    setFilters((p) => ({ ...p, email: e.target.value }))
+                  }
+                  placeholder="name@domain.com"
+                />
+              </Form.Item>
+            </Col>
 
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600">
-              Xếp hạng
-            </label>
-            <select
-              value={filters.rank}
-              onChange={(e) => {
-                const nextRank = e.target.value as MemberRankFilter;
-                const nextFilters = { ...filters, rank: nextRank };
-                setFilters(nextFilters);
-                lastAppliedFiltersRef.current = serializeFilters(nextFilters);
-                setSelectedIds([]);
-                pushQuery(nextFilters, 1, view);
-              }}
-              className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm focus:border-[#006591] focus:outline-none"
+            <Col xs={24} sm={12} lg={4}>
+              <Form.Item label="Xếp hạng" className="mb-0!">
+                <Select
+                  size="large"
+                  value={filters.rank}
+                  onChange={(value) => {
+                    const nextRank = value as MemberRankFilter;
+                    const nextFilters = { ...filters, rank: nextRank };
+                    setFilters(nextFilters);
+                    lastAppliedFiltersRef.current = serializeFilters(nextFilters);
+                    setSelectedIds([]);
+                    pushQuery(nextFilters, 1, view);
+                  }}
+                  options={[
+                    { value: 'all', label: 'Tất cả xếp hạng' },
+                    { value: 'diamond', label: 'Kim cương' },
+                    { value: 'platinum', label: 'Bạch kim' },
+                    { value: 'gold', label: 'Vàng' },
+                    { value: 'silver', label: 'Bạc' },
+                    { value: 'bronze', label: 'Đồng' },
+                  ]}
+                />
+              </Form.Item>
+            </Col>
+          </Row>
+
+          <Divider className="my-4!" />
+
+          <div className="flex items-center justify-end gap-3">
+            <Button type="text" onClick={handleResetFilters}>
+              Đặt lại
+            </Button>
+            <Button
+              type="primary"
+              htmlType="submit"
+              className="bg-[#006591]! hover:bg-[#004f73]!"
             >
-              <option value="all">Tất cả xếp hạng</option>
-              <option value="diamond">Kim cương</option>
-              <option value="platinum">Bạch kim</option>
-              <option value="gold">Vàng</option>
-              <option value="silver">Bạc</option>
-              <option value="bronze">Đồng</option>
-            </select>
+              Lọc kết quả
+            </Button>
           </div>
-        </div>
+        </Form>
+      </Card>
 
-        <div className="mt-4 flex items-center justify-end gap-4 border-t border-slate-100 pt-4">
-          <button
-            type="button"
-            onClick={handleResetFilters}
-            className="text-sm font-medium text-slate-500 hover:text-slate-700"
-          >
-            Đặt lại
-          </button>
-          <button
-            type="submit"
-            className="h-9 rounded-lg bg-[#006591] px-5 text-sm font-semibold text-white hover:bg-[#004f73]"
-          >
-            Lọc kết quả
-          </button>
-        </div>
-      </form>
+      {/* Giao diện Desktop: Bảng */}
+      <Card
+        className="hidden overflow-hidden rounded-2xl border-slate-200 shadow-sm md:block"
+        styles={{ body: { padding: 0 } }}
+      >
+        <Table<MemberItem>
+          rowKey="id"
+          columns={columns}
+          dataSource={members}
+          scroll={{ x: 'max-content' }}
+          rowSelection={{
+            selectedRowKeys: selectedIds,
+            onChange: (keys) => setSelectedIds(keys.map(String)),
+          }}
+          rowClassName={(member) =>
+            member.contributionPoints < 0 && !isTrashView ? 'bg-red-50/25' : ''
+          }
+          locale={{
+            emptyText: (
+              <Empty
+                description={
+                  isTrashView
+                    ? 'Thùng rác đang trống.'
+                    : 'Không tìm thấy thành viên nào phù hợp.'
+                }
+              />
+            ),
+          }}
+          pagination={{
+            current: page,
+            pageSize,
+            total,
+            showSizeChanger: false,
+            onChange: (nextPage) => pushQuery(filters, nextPage, view),
+            showTotal: (totalCount, range) =>
+              `Hiển thị ${range[0]}-${range[1]} trong tổng số ${totalCount.toLocaleString('en-US')} thành viên`,
+            className: 'px-5 py-2',
+          }}
+        />
+      </Card>
 
-      {/* Bảng danh sách */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200 text-sm">
-            <thead className="bg-slate-50/80 text-left text-xs font-semibold text-slate-600">
-              {isTrashView ? (
-                <tr>
-                  <th className="w-10 px-4 py-3.5">
-                    <input
-                      type="checkbox"
-                      checked={allSelected}
-                      onChange={toggleAll}
-                      className="h-4 w-4 rounded border-slate-300 text-[#006591]"
-                    />
-                  </th>
-                  <th className="px-4 py-3.5">ID</th>
-                  <th className="px-4 py-3.5">Tên thành viên</th>
-                  <th className="px-4 py-3.5">Địa chỉ</th>
-                  <th className="px-4 py-3.5">Xếp hạng</th>
-                  <th className="px-4 py-3.5">Email</th>
-                  <th className="px-4 py-3.5">Lý do xóa</th>
-                  <th className="px-4 py-3.5">Ngày xóa</th>
-                  <th className="px-4 py-3.5 text-right">Khôi phục</th>
-                </tr>
-              ) : (
-                <tr>
-                  <th className="w-10 px-4 py-3.5">
-                    <input
-                      type="checkbox"
-                      checked={allSelected}
-                      onChange={toggleAll}
-                      className="h-4 w-4 rounded border-slate-300 text-[#006591]"
-                    />
-                  </th>
-                  <th className="px-4 py-3.5">ID</th>
-                  <th className="px-4 py-3.5">Tên thành viên</th>
-                  <th className="px-4 py-3.5">Địa chỉ</th>
-                  <th className="px-4 py-3.5">Xếp hạng</th>
-                  <th className="px-4 py-3.5">Email</th>
-                  <th className="px-4 py-3.5">SĐT</th>
-                  <th className="px-4 py-3.5">Lần đăng nhập cuối</th>
-                  <th className="px-4 py-3.5 text-right">Điểm cống hiến</th>
-                </tr>
-              )}
-            </thead>
-            <tbody className="divide-y divide-slate-100 bg-white">
-              {members.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={9}
-                    className="px-4 py-12 text-center text-sm text-slate-500"
-                  >
-                    {isTrashView
-                      ? 'Thùng rác đang trống.'
-                      : 'Không tìm thấy thành viên nào phù hợp.'}
-                  </td>
-                </tr>
-              ) : (
-                members.map((member) => {
-                  const evaluation = evaluateContributionStatus(
-                    member.contributionPoints,
-                  );
-                  const displayRank =
-                    evaluation.tier.rank === 'none'
-                      ? member.rank
-                      : evaluation.tier.rank;
-                  const rankInfo = RANK_META[displayRank];
-                  const isChecked = selectedIds.includes(member.id);
-                  const isNegativePoints = member.contributionPoints < 0;
-                  const isRowRestoring = restoringIds.includes(member.id);
+      {/* Giao diện Mobile: Danh sách Card (không cần cuộn ngang) */}
+      <div className="space-y-3 md:hidden">
+        {members.length === 0 ? (
+          <Card className="rounded-2xl border-slate-200 shadow-sm">
+            <Empty
+              description={
+                isTrashView
+                  ? 'Thùng rác đang trống.'
+                  : 'Không tìm thấy thành viên nào phù hợp.'
+              }
+            />
+          </Card>
+        ) : (
+          members.map((member) => {
+            const evaluation = evaluateContributionStatus(
+              member.contributionPoints,
+            );
+            const displayRank =
+              evaluation.tier.rank === 'none'
+                ? member.rank
+                : evaluation.tier.rank;
+            const rankInfo = RANK_META[displayRank];
+            const isChecked = selectedIds.includes(member.id);
+            const isNegativePoints = member.contributionPoints < 0;
+            const isRowRestoring = restoringIds.includes(member.id);
 
-                  return (
-                    <tr
-                      key={member.id}
-                      className={
-                        isChecked
-                          ? 'bg-sky-50/40'
-                          : isNegativePoints && !isTrashView
-                            ? 'bg-red-50/25 hover:bg-red-50/40'
-                            : 'hover:bg-slate-50/60'
-                      }
-                    >
-                      <td className="px-4 py-3.5">
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          onChange={() => toggleOne(member.id)}
-                          className="h-4 w-4 rounded border-slate-300 text-[#006591]"
-                        />
-                      </td>
-                      <td className="px-4 py-3.5 font-semibold text-[#006591]">
+            return (
+              <Card
+                key={member.id}
+                size="small"
+                className={`rounded-2xl shadow-sm ${
+                  isChecked
+                    ? 'border-[#006591] bg-sky-50/30'
+                    : isNegativePoints && !isTrashView
+                      ? 'border-red-200 bg-red-50/20'
+                      : 'border-slate-200'
+                }`}
+              >
+                <div className="flex items-start gap-3">
+                  <Checkbox
+                    checked={isChecked}
+                    onChange={(e) => {
+                      setSelectedIds((prev) =>
+                        e.target.checked
+                          ? [...prev, member.id]
+                          : prev.filter((id) => id !== member.id),
+                      );
+                    }}
+                    className="mt-1!"
+                  />
+
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Text strong className="text-xs text-[#006591]!">
                         #{member.memberCode}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <div className="font-semibold text-slate-900">
-                          {member.fullName}
-                        </div>
-                        {!isTrashView && member.isLocked && (
-                          <span className="mt-0.5 inline-block rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">
-                            Đang khóa
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5 text-slate-600">
-                        {member.address}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        {evaluation.penalty.shouldWarn && !isTrashView ? (
-                          <span className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700">
-                            <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
-                            Cảnh báo
-                          </span>
-                        ) : (
-                          <span
-                            title={evaluation.tier.benefitText || undefined}
-                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${rankInfo.badgeClass}`}
-                          >
-                            <span
-                              className={`h-1.5 w-1.5 rounded-full ${rankInfo.dotClass}`}
-                            />
-                            {rankInfo.label}
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5 text-slate-600">
-                        {member.email}
-                      </td>
+                      </Text>
 
-                      {isTrashView ? (
-                        <>
-                          <td className="px-4 py-3.5 text-slate-600">
-                            {member.deleteReason || '—'}
-                          </td>
-                          <td className="px-4 py-3.5 text-slate-500">
-                            {formatDateTime(member.deletedAt)}
-                          </td>
-                          <td className="px-4 py-3.5 text-right">
-                            <button
-                              type="button"
-                              disabled={isBulkRestoring}
-                              onClick={() => handleRestoreMembers([member.id])}
-                              className="inline-flex h-8 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                              {isRowRestoring ? 'Đang khôi phục...' : 'Khôi phục'}
-                            </button>
-                          </td>
-                        </>
+                      {evaluation.penalty.shouldWarn && !isTrashView ? (
+                        <Tag color="red" className="m-0! text-[11px]!">
+                          Cảnh báo
+                        </Tag>
                       ) : (
-                        <>
-                          <td className="px-4 py-3.5 text-slate-600">
-                            {member.phone}
-                          </td>
-                          <td className="px-4 py-3.5 text-slate-500">
-                            {formatDateTime(member.lastLoginAt)}
-                          </td>
-                          <td className="px-4 py-3.5 text-right">
-                            <div
-                              className={`font-semibold ${
-                                isNegativePoints
-                                  ? 'text-red-600'
-                                  : 'text-slate-900'
-                              }`}
-                            >
-                              {member.contributionPoints.toLocaleString('en-US')}
-                            </div>
-                            {evaluation.penalty.shouldWarn && (
-                              <div className="mt-0.5 text-[11px] font-medium text-red-600">
-                                {evaluation.penalty.penaltyText}
-                              </div>
-                            )}
-                          </td>
-                        </>
+                        <Tag
+                          color={getRankTagColor(displayRank)}
+                          className="m-0! text-[11px]!"
+                        >
+                          {rankInfo.label}
+                        </Tag>
                       )}
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                    </div>
 
-        {/* Phân trang */}
-        <div className="flex flex-col items-center justify-between gap-3 border-t border-slate-100 px-5 py-3.5 text-sm sm:flex-row">
-          <p className="text-slate-500">
-            Hiển thị{' '}
-            <span className="font-semibold text-slate-800">
-              {startItem}-{endItem}
-            </span>{' '}
-            trong tổng số{' '}
-            <span className="font-semibold text-slate-800">
-              {total.toLocaleString('en-US')}
-            </span>{' '}
-            thành viên
-          </p>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={page <= 1}
-              onClick={() => pushQuery(filters, page - 1, view)}
-              className="h-8 rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40"
-            >
-              Trước
-            </button>
-            <span className="inline-flex h-8 min-w-8 items-center justify-center rounded-lg bg-[#006591] px-2.5 text-xs font-semibold text-white">
-              {page}
-            </span>
-            <span className="px-1 text-xs text-slate-400">/ {totalPages}</span>
-            <button
-              type="button"
-              disabled={page >= totalPages}
-              onClick={() => pushQuery(filters, page + 1, view)}
-              className="h-8 rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40"
-            >
-              Sau
-            </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Text strong className="text-sm text-slate-900">
+                        {member.fullName}
+                      </Text>
+                      {!isTrashView && member.isLocked && (
+                        <Tag color="red" className="m-0! text-[10px]!">
+                          Đang khóa
+                        </Tag>
+                      )}
+                    </div>
+
+                    <div className="space-y-0.5 text-xs text-slate-600">
+                      <p className="truncate">{member.email}</p>
+                      {member.address && <p>Địa chỉ: {member.address}</p>}
+                    </div>
+
+                    {isTrashView ? (
+                      <div className="space-y-0.5 pt-1 text-xs text-slate-500">
+                        <p>Lý do: {member.deleteReason || '—'}</p>
+                        <p>Ngày xóa: {formatDateTime(member.deletedAt)}</p>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+                        <span className="text-slate-500">
+                          SĐT: {member.phone || '—'}
+                        </span>
+                        <span
+                          className={`font-semibold tabular-nums ${
+                            isNegativePoints ? 'text-red-600' : 'text-slate-900'
+                          }`}
+                        >
+                          {member.contributionPoints.toLocaleString('en-US')}{' '}
+                          điểm
+                        </span>
+                      </div>
+                    )}
+
+                    {!isTrashView && (
+                      <p className="text-[11px] text-slate-400">
+                        Đăng nhập cuối: {formatDateTime(member.lastLoginAt)}
+                      </p>
+                    )}
+
+                    {!isTrashView && evaluation.penalty.shouldWarn && (
+                      <p className="text-[11px] font-medium text-red-600">
+                        {evaluation.penalty.penaltyText}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {isTrashView && (
+                  <>
+                    <Divider className="my-2.5!" />
+                    <div className="flex justify-end">
+                      <Button
+                        size="small"
+                        loading={isRowRestoring}
+                        disabled={isBulkRestoring && !isRowRestoring}
+                        onClick={() => void handleRestoreMembers([member.id])}
+                        className="border-emerald-200! bg-emerald-50! font-semibold! text-emerald-700!"
+                      >
+                        {isRowRestoring ? 'Đang khôi phục...' : 'Khôi phục'}
+                      </Button>
+                    </div>
+                  </>
+                )}
+              </Card>
+            );
+          })
+        )}
+
+        {total > 0 && (
+          <div className="flex flex-col items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-3 shadow-sm">
+            <Text type="secondary" className="text-xs">
+              Hiển thị {(page - 1) * pageSize + 1}-
+              {Math.min(page * pageSize, total)} /{' '}
+              {total.toLocaleString('en-US')} thành viên
+            </Text>
+            <Pagination
+              current={page}
+              pageSize={pageSize}
+              total={total}
+              size="small"
+              showSizeChanger={false}
+              onChange={(nextPage) => pushQuery(filters, nextPage, view)}
+            />
           </div>
-        </div>
+        )}
       </div>
 
       <AdjustContributionPointsModal
