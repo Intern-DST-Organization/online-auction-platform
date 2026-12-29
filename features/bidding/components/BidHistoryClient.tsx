@@ -148,15 +148,16 @@ export function BidHistoryClient({
         <div className="flex flex-wrap items-center gap-2.5">
           <Link
             href="/my-auctions"
-            className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            className="inline-flex h-10 items-center justify-center whitespace-nowrap rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 shadow-xs transition-colors hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#006591]"
           >
             Xem giỏ đấu giá ({summary.leadingCount})
           </Link>
           <Link
             href="/auction-requests/new"
-            className="rounded-lg bg-sky-700 px-3.5 py-2 text-sm font-semibold text-white hover:bg-sky-800"
+            className="inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#006591] px-4 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#005175] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#006591]"
           >
-            + Đăng ký phiên mới
+            <span>+</span>
+            <span>Đăng ký phiên mới</span>
           </Link>
         </div>
       </div>
@@ -225,13 +226,22 @@ export function BidHistoryClient({
                     setActiveTab(tab.key);
                     setCurrentPage(1);
                   }}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  className={`inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#006591] ${
                     active
-                      ? 'bg-sky-700 text-white'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      ? 'bg-[#006591] text-white shadow-xs'
+                      : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                   }`}
                 >
-                  {tab.label} ({tab.count})
+                  <span>{tab.label}</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] leading-none tabular-nums ${
+                      active
+                        ? 'bg-white/20 text-white'
+                        : 'bg-slate-200/80 text-slate-600'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
                 </button>
               );
             })}
@@ -334,28 +344,28 @@ export function BidHistoryClient({
                       {row.status === 'outbid' ? (
                         <Link
                           href={`/auctions/${row.productId}`}
-                          className="inline-flex rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-700"
+                          className="inline-flex h-8 min-w-[116px] items-center justify-center whitespace-nowrap rounded-lg bg-sky-600 px-3 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-sky-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
                         >
                           Đặt giá lại
                         </Link>
                       ) : row.status === 'won_pending' ? (
                         <Link
                           href="/orders"
-                          className="inline-flex rounded-lg bg-sky-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-800"
+                          className="inline-flex h-8 min-w-[116px] items-center justify-center whitespace-nowrap rounded-lg bg-[#006591] px-3 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#005175] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#006591]"
                         >
                           Thanh toán ngay
                         </Link>
                       ) : row.status === 'won_completed' ? (
                         <Link
                           href={row.orderId ? `/orders/${row.orderId}` : `/auctions/${row.productId}`}
-                          className="inline-flex rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          className="inline-flex h-8 min-w-[116px] items-center justify-center whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:border-[#006591]/40 hover:bg-sky-50/50 hover:text-[#006591] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#006591]"
                         >
                           Xem hóa đơn
                         </Link>
                       ) : (
                         <Link
                           href={`/auctions/${row.productId}`}
-                          className="inline-flex rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          className="inline-flex h-8 min-w-[116px] items-center justify-center whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:border-[#006591]/40 hover:bg-sky-50/50 hover:text-[#006591] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#006591]"
                         >
                           {row.status === 'leading' ? 'Xem phiên' : 'Chi tiết'}
                         </Link>
@@ -379,7 +389,7 @@ export function BidHistoryClient({
               type="button"
               disabled={safePage <= 1}
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex h-8 cursor-pointer items-center justify-center whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
             >
               Trước
             </button>
@@ -389,10 +399,10 @@ export function BidHistoryClient({
                 key={page}
                 type="button"
                 onClick={() => setCurrentPage(page)}
-                className={`h-8 w-8 rounded-lg text-xs font-semibold ${
+                className={`inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-xs font-semibold tabular-nums transition-colors ${
                   page === safePage
-                    ? 'bg-sky-700 text-white'
-                    : 'border border-slate-200 text-slate-600 hover:bg-slate-50'
+                    ? 'bg-[#006591] text-white shadow-xs'
+                    : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                 }`}
               >
                 {page}
@@ -403,7 +413,7 @@ export function BidHistoryClient({
               type="button"
               disabled={safePage >= totalPages}
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex h-8 cursor-pointer items-center justify-center whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
             >
               Sau
             </button>
