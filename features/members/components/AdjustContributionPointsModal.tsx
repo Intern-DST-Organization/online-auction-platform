@@ -1,6 +1,15 @@
 'use client';
 
 import { useState } from 'react';
+import {
+  Alert,
+  Button,
+  Form,
+  Input,
+  Modal,
+  Select,
+  Typography,
+} from 'antd';
 import * as yup from 'yup';
 import { adjustContributionPointsAction } from '../actions';
 import {
@@ -11,6 +20,8 @@ import {
 } from '../contribution-rules';
 import type { MemberItem } from '../types';
 import { adjustContributionPointsSchema } from '../validation';
+
+const { Text } = Typography;
 
 interface AdjustContributionPointsModalProps {
   open: boolean;
@@ -62,8 +73,7 @@ function AdjustContributionPointsForm({
     member.contributionPoints + (selectedRule?.pointsDelta ?? 0);
   const projectedEvaluation = evaluateContributionStatus(projectedPoints);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async () => {
     setError(null);
     setFieldErrors({});
 
@@ -114,162 +124,161 @@ function AdjustContributionPointsForm({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[1px]">
-      <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-xl">
-        <div className="flex items-start justify-between border-b border-slate-100 px-6 py-4">
-          <div>
-            <h2 className="text-lg font-bold text-slate-900">
-              Cộng / Trừ điểm cống hiến
-            </h2>
-            <p className="mt-0.5 text-sm text-slate-500">
-              {member.fullName}{' '}
-              <span className="font-semibold text-[#006591]">
-                (#{member.memberCode})
-              </span>
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={submitting}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 disabled:opacity-50"
-            aria-label="Đóng"
-          >
-            ✕
-          </button>
+    <Modal
+      open
+      onCancel={() => {
+        if (!submitting) onClose();
+      }}
+      centered
+      width={540}
+      closable={!submitting}
+      mask={{ closable: !submitting }}
+      footer={null}
+      title={
+        <div>
+          <Text strong className="block text-base text-slate-900">
+            Cộng / Trừ điểm cống hiến
+          </Text>
+          <Text type="secondary" className="text-sm font-normal">
+            {member.fullName}{' '}
+            <span className="font-semibold text-[#006591]">
+              (#{member.memberCode})
+            </span>
+          </Text>
         </div>
+      }
+      styles={{
+        body: {
+          maxHeight: '75vh',
+          overflowY: 'auto',
+          paddingTop: 12,
+        },
+      }}
+    >
+      <Form layout="vertical" requiredMark={false} onFinish={handleSubmit}>
+        {error && (
+          <Alert type="error" showIcon title={error} className="mb-4!" />
+        )}
 
-        <form onSubmit={handleSubmit} noValidate className="space-y-4 px-6 py-5">
-          {error && (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
-              {error}
-            </div>
-          )}
-
-          {/* Thông tin điểm hiện tại */}
-          <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-sm">
-            <div>
-              <div className="text-xs font-medium text-slate-500">
-                Điểm hiện tại
-              </div>
-              <div
-                className={`mt-0.5 text-lg font-bold ${
-                  member.contributionPoints < 0
-                    ? 'text-red-600'
-                    : 'text-slate-900'
-                }`}
-              >
-                {member.contributionPoints.toLocaleString('en-US')}
-              </div>
-              <div className="mt-0.5 text-xs text-slate-500">
-                {currentEvaluation.penalty.shouldWarn
-                  ? currentEvaluation.penalty.penaltyText
-                  : `Hạng ${currentEvaluation.tier.label}`}
-              </div>
-            </div>
-
-            <div className="border-l border-slate-200 pl-3.5">
-              <div className="text-xs font-medium text-slate-500">
-                Dự kiến sau điều chỉnh
-              </div>
-              <div
-                className={`mt-0.5 text-lg font-bold ${
-                  projectedPoints < 0 ? 'text-red-600' : 'text-emerald-700'
-                }`}
-              >
-                {projectedPoints.toLocaleString('en-US')}
-              </div>
-              <div className="mt-0.5 text-xs text-slate-600">
-                {projectedEvaluation.penalty.shouldWarn
-                  ? projectedEvaluation.penalty.penaltyText
-                  : `Hạng ${projectedEvaluation.tier.label}`}
-              </div>
-            </div>
-          </div>
-
-          {/* Cảnh báo chế tài tự động */}
-          {projectedEvaluation.penalty.shouldWarn && (
-            <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
-              <span className="font-semibold">Lưu ý chế tài:</span>{' '}
-              {projectedEvaluation.penalty.action === 'DELETE_ACCOUNT'
-                ? 'Điểm sau điều chỉnh < -50 (thuộc diện xóa tài khoản). Hệ thống sẽ cảnh báo để bạn xác nhận xóa.'
-                : `Hệ thống sẽ tự động áp dụng: ${projectedEvaluation.penalty.penaltyText}.`}
-            </div>
-          )}
-
-          {/* Chọn quy tắc */}
+        {/* Thông tin điểm hiện tại */}
+        <div className="mb-4 grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-sm">
           <div>
-            <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-              Lý do / Quy tắc áp dụng
-            </label>
-            <select
-              value={ruleCode}
-              onChange={(e) =>
-                setRuleCode(e.target.value as ContributionRuleCode)
-              }
-              className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm focus:border-[#006591] focus:outline-none"
-            >
-              {MANUAL_CONTRIBUTION_RULES.map((rule) => {
-                const sign = rule.pointsDelta > 0 ? '+' : '';
-                return (
-                  <option key={rule.code} value={rule.code}>
-                    [{sign}
-                    {rule.pointsDelta} điểm] {rule.label}
-                  </option>
-                );
-              })}
-            </select>
-            {fieldErrors.ruleCode && (
-              <p className="mt-1 text-xs text-red-600">
-                {fieldErrors.ruleCode}
-              </p>
-            )}
-          </div>
-
-          {/* Ghi chú thêm */}
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-              Ghi chú bổ sung (tùy chọn)
-            </label>
-            <textarea
-              rows={3}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="VD: Mã phiên đấu giá, chi tiết vi phạm hoặc xác nhận giao dịch..."
-              className="w-full resize-none rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-[#006591] focus:outline-none"
-            />
-            {fieldErrors.note && (
-              <p className="mt-1 text-xs text-red-600">{fieldErrors.note}</p>
-            )}
-          </div>
-
-          <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-4">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={submitting}
-              className="h-10 rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-            >
-              Hủy
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className={`h-10 rounded-lg px-5 text-sm font-semibold text-white disabled:opacity-60 ${
-                selectedRule.pointsDelta < 0
-                  ? 'bg-red-600 hover:bg-red-700'
-                  : 'bg-[#006591] hover:bg-[#004f73]'
+            <div className="text-xs font-medium text-slate-500">
+              Điểm hiện tại
+            </div>
+            <div
+              className={`mt-0.5 text-lg font-bold tabular-nums ${
+                member.contributionPoints < 0
+                  ? 'text-red-600'
+                  : 'text-slate-900'
               }`}
             >
-              {submitting
-                ? 'Đang xử lý...'
-                : selectedRule.pointsDelta < 0
-                  ? `Xác nhận (${selectedRule.pointsDelta} điểm)`
-                  : `Xác nhận (+${selectedRule.pointsDelta} điểm)`}
-            </button>
+              {member.contributionPoints.toLocaleString('en-US')}
+            </div>
+            <div className="mt-0.5 text-xs text-slate-500">
+              {currentEvaluation.penalty.shouldWarn
+                ? currentEvaluation.penalty.penaltyText
+                : `Hạng ${currentEvaluation.tier.label}`}
+            </div>
           </div>
-        </form>
-      </div>
-    </div>
+
+          <div className="border-l border-slate-200 pl-3.5">
+            <div className="text-xs font-medium text-slate-500">
+              Dự kiến sau điều chỉnh
+            </div>
+            <div
+              className={`mt-0.5 text-lg font-bold tabular-nums ${
+                projectedPoints < 0 ? 'text-red-600' : 'text-emerald-700'
+              }`}
+            >
+              {projectedPoints.toLocaleString('en-US')}
+            </div>
+            <div className="mt-0.5 text-xs text-slate-600">
+              {projectedEvaluation.penalty.shouldWarn
+                ? projectedEvaluation.penalty.penaltyText
+                : `Hạng ${projectedEvaluation.tier.label}`}
+            </div>
+          </div>
+        </div>
+
+        {/* Cảnh báo chế tài tự động */}
+        {projectedEvaluation.penalty.shouldWarn && (
+          <Alert
+            type="warning"
+            showIcon
+            className="mb-4!"
+            title={
+              <span className="text-xs">
+                <span className="font-semibold">Lưu ý chế tài:</span>{' '}
+                {projectedEvaluation.penalty.action === 'DELETE_ACCOUNT'
+                  ? 'Điểm sau điều chỉnh < -50 (thuộc diện xóa tài khoản). Hệ thống sẽ cảnh báo để bạn xác nhận xóa.'
+                  : `Hệ thống sẽ tự động áp dụng: ${projectedEvaluation.penalty.penaltyText}.`}
+              </span>
+            }
+          />
+        )}
+
+        <Form.Item
+          label="Lý do / Quy tắc áp dụng"
+          validateStatus={fieldErrors.ruleCode ? 'error' : undefined}
+          help={fieldErrors.ruleCode}
+        >
+          <Select
+            size="large"
+            value={ruleCode}
+            onChange={(value) => setRuleCode(value as ContributionRuleCode)}
+            options={MANUAL_CONTRIBUTION_RULES.map((rule) => {
+              const sign = rule.pointsDelta > 0 ? '+' : '';
+              return {
+                value: rule.code,
+                label: `[${sign}${rule.pointsDelta} điểm] ${rule.label}`,
+              };
+            })}
+          />
+        </Form.Item>
+
+        <Form.Item
+          label="Ghi chú bổ sung (tùy chọn)"
+          validateStatus={fieldErrors.note ? 'error' : undefined}
+          help={fieldErrors.note}
+        >
+          <Input.TextArea
+            rows={3}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="VD: Mã phiên đấu giá, chi tiết vi phạm hoặc xác nhận giao dịch..."
+          />
+        </Form.Item>
+
+        <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-end">
+          <Button
+            size="large"
+            onClick={onClose}
+            disabled={submitting}
+            className="w-full! sm:w-auto!"
+          >
+            Hủy
+          </Button>
+          <Button
+            type="primary"
+            danger={selectedRule.pointsDelta < 0}
+            htmlType="submit"
+            size="large"
+            loading={submitting}
+            className={
+              selectedRule.pointsDelta < 0
+                ? 'w-full! sm:w-auto!'
+                : 'w-full! bg-[#006591]! hover:bg-[#004f73]! sm:w-auto!'
+            }
+          >
+            {submitting
+              ? 'Đang xử lý...'
+              : selectedRule.pointsDelta < 0
+                ? `Xác nhận (${selectedRule.pointsDelta} điểm)`
+                : `Xác nhận (+${selectedRule.pointsDelta} điểm)`}
+          </Button>
+        </div>
+      </Form>
+    </Modal>
   );
 }

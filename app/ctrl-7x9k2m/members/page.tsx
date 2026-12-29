@@ -61,7 +61,7 @@ export default async function MembersPage({ searchParams }: MembersPageProps) {
   const result = await getMembers(filters, page, 4, view);
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-7xl">
       <MemberManagementClient
         members={result.members}
         total={result.total}
