@@ -277,7 +277,7 @@ export function AdminShell({ children }: AdminShellProps) {
         placement="left"
         open={mobileMenuOpen}
         onClose={() => setMobileMenuOpen(false)}
-        width={260}
+        size={260}
         className="md:hidden"
         title={
           <span className="text-base font-bold text-[#006591]">BiddingHub</span>
