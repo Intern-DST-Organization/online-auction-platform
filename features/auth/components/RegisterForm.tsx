@@ -115,18 +115,39 @@ export function RegisterForm() {
   };
 
   return (
-    <div className="flex-1 flex flex-col bg-[#f9f9f9] text-[#1a1c1c]">
-      {/* Main */}
-      <main className="flex-1 flex items-center justify-center px-4 py-8">
-        <div className="w-full max-w-2xl bg-white rounded-2xl border border-[#bec8d2]/70 shadow-sm p-6 sm:p-10">
-          <div className="mb-6">
-            <h1 className="text-2xl sm:text-3xl font-bold text-[#1a1c1c]">
-              Đăng ký tài khoản
-            </h1>
-            <p className="text-sm text-[#3e4850] mt-1">
-              Tạo tài khoản AuctionHub của bạn để bắt đầu tham gia đấu giá các vật phẩm giá trị cao một cách an toàn và minh bạch.
-            </p>
-          </div>
+    <div className="flex-1 flex flex-col items-center justify-center bg-[#f9f9f9] px-4 py-10 text-[#1a1c1c]">
+      <Link
+        href="/"
+        className="mb-6 flex items-center gap-2 text-lg font-bold tracking-tight text-[#1a1c1c]"
+      >
+        <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#006591] text-sm font-bold text-white">
+          A
+        </span>
+        <span>AuctionHub</span>
+      </Link>
+
+      <div className="w-full max-w-2xl rounded-2xl border border-[#bec8d2]/70 bg-white p-6 shadow-sm sm:p-8">
+        {/* Segmented Tabs đồng bộ với /login */}
+        <div className="mx-auto mb-6 grid max-w-xs grid-cols-2 rounded-xl bg-[#eeeeee] p-1">
+          <Link
+            href="/login"
+            className="rounded-lg py-2 text-center text-sm font-medium text-[#3e4850] hover:text-[#1a1c1c]"
+          >
+            Đăng nhập
+          </Link>
+          <span className="rounded-lg bg-white py-2 text-center text-sm font-semibold text-[#006591] shadow-xs">
+            Đăng ký
+          </span>
+        </div>
+
+        <div className="mb-6 text-center">
+          <h1 className="text-2xl font-bold text-[#1a1c1c] sm:text-3xl">
+            Đăng ký tài khoản
+          </h1>
+          <p className="mt-1 text-sm text-[#3e4850]">
+            Tạo tài khoản AuctionHub của bạn để bắt đầu tham gia đấu giá các vật phẩm giá trị cao một cách an toàn và minh bạch.
+          </p>
+        </div>
 
           <Form
             form={form}
@@ -322,8 +343,14 @@ export function RegisterForm() {
           </div>
 
           <GoogleAuthButton label="Đăng ký nhanh bằng Google" />
-        </div>
-      </main>
+      </div>
+
+      <Link
+        href="/"
+        className="mt-5 text-xs text-[#6e7881] hover:text-[#1a1c1c]"
+      >
+        Về trang chủ
+      </Link>
     </div>
   );
 }

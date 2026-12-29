@@ -1,14 +1,25 @@
 'use server';
 
 import * as yup from 'yup';
+import { ADMIN_BASE_PATH } from '@/lib/admin-path';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
+import { DEFAULT_CONTRIBUTION_POINTS } from '@/features/members/contribution-rules';
 import type { ActionResult } from '@/types/common';
 import {
+  sendPasswordChangedNoticeEmail,
+  sendPasswordRecoveryEmail,
+} from './email';
+import {
   adminLoginSchema,
+  forgotPasswordSchema,
   registerSchema,
+  resetPasswordSchema,
   userLoginSchema,
   type AdminLoginInput,
+  type ForgotPasswordInput,
   type RegisterInput,
+  type ResetPasswordInput,
   type UserLoginInput,
 } from './schemas';
 
@@ -50,19 +61,20 @@ export async function loginAdminAction(
   const supabase = await createClient();
 
   // Hỗ trợ đăng nhập bằng Email hoặc Username (BR-AUTH-02)
-  // Hiện tại schema profiles chưa có cột username riêng; nếu nhập dạng email thì dùng trực tiếp.
   const email = identifier.includes('@') ? identifier : '';
   if (!email) {
     return {
       success: false,
-      error: 'Vui lòng nhập đúng định dạng email quản trị (hỗ trợ username sẽ kích hoạt khi đồng bộ cột username trong DB).',
+      error:
+        'Vui lòng nhập đúng định dạng email quản trị (hỗ trợ username sẽ kích hoạt khi đồng bộ cột username trong DB).',
     };
   }
 
-  const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
-    email,
-    password,
-  });
+  const { data: authData, error: authError } =
+    await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
 
   if (authError || !authData.user) {
     return {
@@ -107,7 +119,7 @@ export async function loginAdminAction(
 
   return {
     success: true,
-    data: { redirectTo: '/admin' },
+    data: { redirectTo: `${ADMIN_BASE_PATH}/members` },
   };
 }
 
@@ -157,10 +169,11 @@ export async function loginUserAction(
     };
   }
 
-  const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
-    email,
-    password,
-  });
+  const { data: authData, error: authError } =
+    await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
 
   if (authError || !authData.user) {
     return {
@@ -171,9 +184,10 @@ export async function loginUserAction(
 
   const { data: profile, error: profileError } = await supabase
     .from('profiles')
-    .select('is_locked, locked_until, lock_reason')
+    .select('role, is_locked, locked_until, lock_reason')
     .eq('id', authData.user.id)
     .single<{
+      role: string;
       is_locked: boolean;
       locked_until: string | null;
       lock_reason: string | null;
@@ -201,7 +215,9 @@ export async function loginUserAction(
 
   return {
     success: true,
-    data: { redirectTo: '/' },
+    data: {
+      redirectTo: profile.role === 'admin' ? '/ctrl-7x9k2m/transactions' : '/',
+    },
   };
 }
 
@@ -248,7 +264,8 @@ export async function registerUserAction(
   if (signUpError || !authData.user) {
     return {
       success: false,
-      error: signUpError?.message || 'Đăng ký tài khoản thất bại. Vui lòng thử lại.',
+      error:
+        signUpError?.message || 'Đăng ký tài khoản thất bại. Vui lòng thử lại.',
     };
   }
 
@@ -261,17 +278,185 @@ export async function registerUserAction(
     };
   }
 
-  // Cập nhật thông tin hồ sơ (phone, national_id lưu kiểu string giữ số 0 đầu)
-  await supabase
+  const admin = createAdminClient();
+  const memberCode = `MB-${Math.floor(1000 + Math.random() * 9000)}`;
+
+  // Cập nhật thông tin hồ sơ & cấp điểm cống hiến mặc định (10 điểm - WELCOME_BONUS)
+  await admin
     .from('profiles')
     .update({
       full_name: validatedData.fullName,
+      username: validatedData.username,
+      email: validatedData.email.toLowerCase(),
+      member_code: memberCode,
       phone: validatedData.phone,
       national_id: validatedData.nationalId,
       date_of_birth: validatedData.dateOfBirth,
       address: validatedData.address,
-    } as never)
+      rank: 'bronze',
+      contribution_points: DEFAULT_CONTRIBUTION_POINTS,
+      updated_at: new Date().toISOString(),
+    })
     .eq('id', authData.user.id);
+
+  // Ghi log cộng điểm khởi tạo cho thành viên mới
+  await admin.from('contribution_point_logs').insert({
+    user_id: authData.user.id,
+    rule_code: 'WELCOME_BONUS',
+    points_delta: DEFAULT_CONTRIBUTION_POINTS,
+    reason: 'Đăng ký thành viên mới',
+    created_by: null,
+  });
+
+  return {
+    success: true,
+    data: { redirectTo: '/login' },
+  };
+}
+
+export async function forgotPasswordAction(
+  payload: ForgotPasswordInput,
+): Promise<ActionResult<{ message: string }>> {
+  let validatedData: ForgotPasswordInput;
+  try {
+    validatedData = await forgotPasswordSchema.validate(payload, {
+      abortEarly: false,
+    });
+  } catch (err) {
+    if (err instanceof yup.ValidationError) {
+      const fieldErrors: Record<string, string[]> = {};
+      for (const issue of err.inner) {
+        const key = issue.path ?? 'form';
+        fieldErrors[key] = [...(fieldErrors[key] ?? []), issue.message];
+      }
+      return {
+        success: false,
+        error: 'Vui lòng kiểm tra lại thông tin khôi phục mật khẩu.',
+        fieldErrors,
+      };
+    }
+    return {
+      success: false,
+      error: 'Dữ liệu khôi phục mật khẩu không hợp lệ.',
+    };
+  }
+
+  const supabase = await createClient();
+  const admin = createAdminClient();
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000').replace(/\/$/, '');
+  const redirectTo = `${appUrl}/auth/callback?next=/reset-password`;
+
+  // BR-AUTH-06: Sinh recovery link qua Supabase Admin & gửi bằng Nodemailer (fallback về Supabase mailer nếu chưa cấu hình SMTP)
+  const { data: linkData, error: linkError } = await admin.auth.admin.generateLink({
+    type: 'recovery',
+    email: validatedData.email,
+    options: { redirectTo },
+  });
+
+  if (linkError) {
+    // Không tiết lộ email có tồn tại hay không; chỉ báo lỗi nếu lỗi hệ thống khác ngoài user_not_found
+    if (linkError.code === 'user_not_found' || /not found/i.test(linkError.message)) {
+      return {
+        success: true,
+        data: {
+          message:
+            'Nếu email tồn tại trong hệ thống, hướng dẫn khôi phục mật khẩu đã được gửi tới hộp thư của bạn.',
+        },
+      };
+    }
+
+    const { error: fallbackError } = await supabase.auth.resetPasswordForEmail(
+      validatedData.email,
+      { redirectTo },
+    );
+    if (fallbackError) {
+      return {
+        success: false,
+        error: 'Không thể gửi email khôi phục mật khẩu. Vui lòng thử lại sau.',
+      };
+    }
+  } else if (linkData?.properties?.hashed_token || linkData?.properties?.action_link) {
+    const recoveryUrl = linkData.properties.hashed_token
+      ? `${appUrl}/auth/callback?next=/reset-password&token_hash=${encodeURIComponent(linkData.properties.hashed_token)}&type=recovery`
+      : linkData.properties.action_link;
+
+    try {
+      const mailResult = await sendPasswordRecoveryEmail({
+        email: validatedData.email,
+        resetUrl: recoveryUrl,
+      });
+      if (mailResult.skipped) {
+        await supabase.auth.resetPasswordForEmail(validatedData.email, { redirectTo });
+      }
+    } catch (mailErr) {
+      console.error('[auth] sendPasswordRecoveryEmail error:', mailErr);
+      return {
+        success: false,
+        error: 'Không thể gửi email khôi phục mật khẩu. Vui lòng thử lại sau.',
+      };
+    }
+  }
+
+  return {
+    success: true,
+    data: {
+      message:
+        'Nếu email tồn tại trong hệ thống, hướng dẫn khôi phục mật khẩu đã được gửi tới hộp thư của bạn.',
+    },
+  };
+}
+
+export async function resetPasswordAction(
+  payload: ResetPasswordInput,
+): Promise<ActionResult<{ redirectTo: string }>> {
+  let validated: ResetPasswordInput;
+  try {
+    validated = await resetPasswordSchema.validate(payload, { abortEarly: false });
+  } catch (err) {
+    if (err instanceof yup.ValidationError) {
+      const fieldErrors: Record<string, string[]> = {};
+      for (const issue of err.inner) {
+        const key = issue.path ?? 'form';
+        fieldErrors[key] = [...(fieldErrors[key] ?? []), issue.message];
+      }
+      return {
+        success: false,
+        error: 'Vui lòng kiểm tra lại mật khẩu mới.',
+        fieldErrors,
+      };
+    }
+    return { success: false, error: 'Dữ liệu đặt lại mật khẩu không hợp lệ.' };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return {
+      success: false,
+      error:
+        'Phiên khôi phục mật khẩu đã hết hạn hoặc không hợp lệ. Vui lòng gửi lại yêu cầu.',
+    };
+  }
+
+  const { error } = await supabase.auth.updateUser({
+    password: validated.password,
+  });
+
+  if (error) {
+    return {
+      success: false,
+      error: error.message || 'Không thể cập nhật mật khẩu. Vui lòng thử lại.',
+    };
+  }
+
+  if (user.email) {
+    await sendPasswordChangedNoticeEmail({ email: user.email }).catch((mailErr) => {
+      console.error('[auth] sendPasswordChangedNoticeEmail error:', mailErr);
+    });
+  }
 
   return {
     success: true,

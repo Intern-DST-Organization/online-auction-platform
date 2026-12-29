@@ -15,6 +15,7 @@ interface UseHeaderUserResult {
 interface ProfileRow {
   full_name: string | null;
   role: string;
+  avatar_url?: string | null;
 }
 
 export function useHeaderUser(
@@ -36,12 +37,12 @@ export function useHeaderUser(
         return;
       }
 
-      // Cố gắng đọc tên/vai trò từ bảng profiles; fallback sang metadata nếu DB chưa sync migration.
+      // Cố gắng đọc tên/vai trò/ảnh đại diện từ bảng profiles; fallback sang metadata nếu DB chưa sync migration.
       let profile: ProfileRow | null = null;
       try {
         const { data } = await supabase
           .from('profiles')
-          .select('full_name, role')
+          .select('full_name, role, avatar_url')
           .eq('id', authUser.id)
           .maybeSingle<ProfileRow>();
         profile = data;
@@ -66,8 +67,18 @@ export function useHeaderUser(
         });
     }
 
+    function handleAuthEvent(event: Event) {
+      const detail = (event as CustomEvent<{ avatarUrl?: string }>).detail;
+      if (detail?.avatarUrl && isMounted) {
+        setUser((prev) =>
+          prev ? { ...prev, avatarUrl: detail.avatarUrl! } : prev
+        );
+      }
+      refreshUser();
+    }
+
     refreshUser();
-    window.addEventListener(AUTH_STATE_CHANGED_EVENT, refreshUser);
+    window.addEventListener(AUTH_STATE_CHANGED_EVENT, handleAuthEvent);
 
     const {
       data: { subscription },
@@ -77,7 +88,7 @@ export function useHeaderUser(
 
     return () => {
       isMounted = false;
-      window.removeEventListener(AUTH_STATE_CHANGED_EVENT, refreshUser);
+      window.removeEventListener(AUTH_STATE_CHANGED_EVENT, handleAuthEvent);
       subscription.unsubscribe();
     };
   }, []);

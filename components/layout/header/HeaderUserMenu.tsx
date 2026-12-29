@@ -4,12 +4,12 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'react-toastify';
+import { ADMIN_BASE_PATH } from '@/lib/admin-path';
 import {
   ChevronDownIcon,
   GavelIcon,
   LogOutIcon,
   ShieldCheckIcon,
-  ShoppingBagIcon,
   UserIcon,
 } from './HeaderIcons';
 import { getUserInitials, type HeaderUser } from './header-auth';
@@ -124,7 +124,7 @@ export function HeaderUserMenu({ user, onSignOut }: HeaderUserMenuProps) {
           avatarUrl={user.avatarUrl}
           size="sm"
         />
-        <span className="max-w-[120px] truncate font-medium text-on-surface xl:max-w-[150px]">
+        <span className="max-w-30 truncate font-medium text-on-surface xl:max-w-37.5">
           {user.displayName}
         </span>
         <ChevronDownIcon
@@ -170,13 +170,23 @@ export function HeaderUserMenu({ user, onSignOut }: HeaderUserMenuProps) {
             </Link>
 
             <Link
-              href={HEADER_ROUTES.orders}
+              href="/profile?tab=sales-history"
               role="menuitem"
               onClick={() => setIsOpen(false)}
               className="flex items-center gap-2.5 px-4 py-2 text-sm text-on-surface-variant transition-colors hover:bg-surface-low hover:text-primary"
             >
-              <ShoppingBagIcon className="h-4 w-4 shrink-0" />
-              <span>{HEADER_COPY.ordersLabel}</span>
+              <svg
+                className="h-4 w-4 shrink-0"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                aria-hidden="true"
+              >
+                <path d="M3 9h18l-1-5H4L3 9Z" />
+                <path d="M5 9v10h14V9" />
+              </svg>
+              <span>Lịch sử đăng ký bán hàng</span>
             </Link>
 
             <Link
@@ -191,7 +201,7 @@ export function HeaderUserMenu({ user, onSignOut }: HeaderUserMenuProps) {
 
             {user.role === 'admin' ? (
               <Link
-                href={HEADER_ROUTES.admin}
+                href={`${ADMIN_BASE_PATH}/members`}
                 role="menuitem"
                 onClick={() => setIsOpen(false)}
                 className="flex items-center gap-2.5 px-4 py-2 text-sm text-on-surface-variant transition-colors hover:bg-surface-low hover:text-primary"
