@@ -85,27 +85,106 @@ async function getActiveTemplateContent(code: string): Promise<string | null> {
   }
 }
 
+const OTP_EXPIRY_MINUTES = 5;
+
+function formatOtpExpiryVi(): string {
+  const expiresAt = new Date(Date.now() + OTP_EXPIRY_MINUTES * 60 * 1000);
+  return expiresAt.toLocaleString('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hour: '2-digit',
+    minute: '2-digit',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+}
+
 /**
- * Gửi email chứa liên kết đặt lại mật khẩu qua Nodemailer SMTP.
+ * Gửi email xác thực tài khoản (kèm mã OTP và nút xác nhận) khi người dùng đăng ký mới.
+ */
+export async function sendRegisterVerificationEmail(params: {
+  email: string;
+  fullName?: string | null;
+  verifyUrl: string;
+  otpCode?: string | null;
+}) {
+  const displayName = params.fullName?.trim() || params.email;
+  const expiryText = formatOtpExpiryVi();
+  const customTpl = await getActiveTemplateContent('auth_register_otp');
+
+  const otpBlock = params.otpCode
+    ? `<div style="margin:0 0 16px;padding:14px 16px;background:#f0f9ff;border-left:4px solid #006591;border-radius:6px;text-align:center;">
+        <div style="font-size:12px;color:#52606d;margin-bottom:4px;">Mã OTP xác thực đăng ký</div>
+        <div style="font-size:24px;font-weight:bold;letter-spacing:4px;color:#006591;font-family:monospace;">${escapeHtml(params.otpCode)}</div>
+        <div style="font-size:12px;color:#b45309;margin-top:6px;">Hiệu lực <strong>5 phút</strong> (hết hạn lúc ${escapeHtml(expiryText)} GMT+7)</div>
+      </div>`
+    : '';
+
+  const defaultBody = `<p style="margin:0 0 12px;">Kính gửi <strong>${escapeHtml(displayName)}</strong>,</p>
+    <p style="margin:0 0 14px;">Cảm ơn Quý khách đã đăng ký tài khoản thành viên tại <strong>AuctionHub</strong>.</p>
+    ${otpBlock}
+    <p style="margin:0 0 8px;">Mã OTP và liên kết xác thực chỉ có hiệu lực 1 lần trong vòng <strong>5 phút</strong> (đến <strong>${escapeHtml(expiryText)} GMT+7</strong>). Vui lòng nhấn nút bên dưới để kích hoạt tài khoản:</p>
+    <p style="margin:14px 0 0;font-size:13px;color:#64748b;">Nếu Quý khách không thực hiện đăng ký này, vui lòng bỏ qua email.</p>`;
+
+  const bodyHtml = customTpl
+    ? customTpl
+        .split('{{ten_nguoi_dung}}')
+        .join(escapeHtml(displayName))
+        .split('{{otp_code}}')
+        .join(escapeHtml(params.otpCode ?? ''))
+        .split('{{het_han_otp}}')
+        .join(escapeHtml(`5 phút (đến ${expiryText} GMT+7)`))
+        .split('{{link_xac_thuc}}')
+        .join(escapeHtml(params.verifyUrl))
+    : defaultBody;
+
+  const html = wrapAuthEmailLayout({
+    title: 'Xác thực đăng ký tài khoản mới',
+    subtitle: 'Chào mừng Quý khách đến với AuctionHub',
+    bodyHtml,
+    ctaLabel: 'Xác thực tài khoản ngay',
+    ctaUrl: params.verifyUrl,
+    showFallbackUrl: true,
+  });
+
+  return sendEmailWithAttachment({
+    to: params.email,
+    subject: '[AuctionHub] Mã OTP & Xác thực đăng ký tài khoản',
+    html,
+  });
+}
+
+/**
+ * Gửi email chứa liên kết đặt lại mật khẩu (kèm mã OTP) qua Nodemailer SMTP.
  */
 export async function sendPasswordRecoveryEmail(params: {
   email: string;
   resetUrl: string;
+  otpCode?: string | null;
 }) {
+  const expiryText = formatOtpExpiryVi();
   const customTpl = await getActiveTemplateContent('auth_forgot_password');
+  const otpRow = params.otpCode
+    ? `<div style="margin-top:6px;"><strong>Mã OTP xác thực:</strong> <span style="font-family:monospace;font-size:16px;font-weight:bold;color:#006591;letter-spacing:2px;">${escapeHtml(params.otpCode)}</span></div>`
+    : '';
   const defaultBody = `<p style="margin:0 0 12px;">Kính gửi Quý khách,</p>
     <p style="margin:0 0 14px;">Hệ thống <strong>AuctionHub</strong> vừa tiếp nhận yêu cầu khôi phục mật khẩu cho tài khoản liên kết với địa chỉ email:</p>
     <div style="margin:0 0 16px;padding:12px 16px;background:#f0f9ff;border-left:4px solid #006591;border-radius:6px;font-size:13px;color:#0f172a;">
       <div><strong>Tài khoản:</strong> ${escapeHtml(params.email)}</div>
-      <div style="margin-top:4px;"><strong>Hiệu lực liên kết:</strong> Có giá trị sử dụng 1 lần trong thời gian ngắn</div>
+      ${otpRow}
+      <div style="margin-top:6px;"><strong>Thời hạn hiệu lực:</strong> Sử dụng 1 lần trong vòng <strong>5 phút</strong> (hết hạn lúc <strong>${escapeHtml(expiryText)} GMT+7</strong>)</div>
     </div>
-    <p style="margin:0 0 8px;">Vui lòng nhấn nút bên dưới để tiến hành thiết lập mật khẩu mới:</p>
-    <p style="margin:16px 0 0;font-size:13px;color:#64748b;"><em>Lưu ý bảo mật:</em> Tuyệt đối không chia sẻ liên kết này cho bất kỳ ai. Nếu Quý khách không thực hiện yêu cầu này, vui lòng bỏ qua email — mật khẩu hiện tại của Quý khách vẫn được giữ nguyên an toàn.</p>`;
+    <p style="margin:0 0 8px;">Vui lòng nhấn nút bên dưới trước <strong>${escapeHtml(expiryText)}</strong> để tiến hành thiết lập mật khẩu mới:</p>
+    <p style="margin:16px 0 0;font-size:13px;color:#64748b;"><em>Lưu ý bảo mật:</em> Tuyệt đối không chia sẻ liên kết hoặc mã OTP này cho bất kỳ ai. Nếu Quý khách không thực hiện yêu cầu này, vui lòng bỏ qua email — mật khẩu hiện tại của Quý khách vẫn được giữ nguyên an toàn.</p>`;
 
   const bodyHtml = customTpl
     ? customTpl
         .split('{{email}}')
         .join(escapeHtml(params.email))
+        .split('{{otp_code}}')
+        .join(escapeHtml(params.otpCode ?? ''))
+        .split('{{het_han_otp}}')
+        .join(escapeHtml(`5 phút (đến ${expiryText} GMT+7)`))
         .split('{{link_dat_lai_mat_khau}}')
         .join(escapeHtml(params.resetUrl))
     : defaultBody;
