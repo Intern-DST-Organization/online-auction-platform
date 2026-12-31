@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
+import { sendOrderEmailByEvent } from '@/features/orders/email';
 
 export type AdminOrderPaymentTarget = 'paid' | 'pending_payment';
 
@@ -62,6 +63,12 @@ export async function updateOrderPaymentStatusAction(
       ok: false,
       message: `Không thể cập nhật trạng thái đơn hàng: ${updateError.message}`,
     };
+  }
+
+  if (target === 'paid') {
+    await sendOrderEmailByEvent(orderId, 'paid').catch((mailErr) => {
+      console.error('[admin] sendOrderEmailByEvent paid error:', mailErr);
+    });
   }
 
   revalidatePath('/ctrl-7x9k2m/transactions');

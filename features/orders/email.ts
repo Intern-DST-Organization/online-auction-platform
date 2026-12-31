@@ -24,6 +24,8 @@ interface RawOrderEmailRow {
   total_amount: number | null;
   order_status: string | null;
   payment_deadline: string | null;
+  shipping_address?: string | null;
+  shipping_phone?: string | null;
   created_at: string;
   products: { id: string; title: string } | { id: string; title: string }[] | null;
   buyer:
@@ -142,6 +144,8 @@ export async function sendOrderEmailByEvent(
       total_amount,
       order_status,
       payment_deadline,
+      shipping_address,
+      shipping_phone,
       created_at,
       products ( id, title ),
       buyer:profiles!orders_buyer_id_fkey ( full_name, phone, address ),
@@ -301,8 +305,8 @@ export async function sendOrderEmailByEvent(
     sellerName,
     buyerName,
     buyerEmail,
-    buyerPhone: buyerProfile?.phone ?? '',
-    buyerAddress: buyerProfile?.address ?? '',
+    buyerPhone: order.shipping_phone?.trim() || buyerProfile?.phone || '',
+    buyerAddress: order.shipping_address?.trim() || buyerProfile?.address || '',
     productTitle,
     productCode,
     winningPrice,

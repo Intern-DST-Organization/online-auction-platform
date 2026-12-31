@@ -2,14 +2,19 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Button, Form, Input } from 'antd';
 import { toast } from 'react-toastify';
 import { forgotPasswordAction } from '../actions';
 import { forgotPasswordSchema, type ForgotPasswordInput } from '../schemas';
+import { OtpVerifyStep } from './OtpVerifyStep';
 
 export function ForgotPasswordForm() {
+  const router = useRouter();
   const [form] = Form.useForm<ForgotPasswordInput>();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [otpEmail, setOtpEmail] = useState<string | null>(null);
+  const [lastPayload, setLastPayload] = useState<ForgotPasswordInput | null>(null);
 
   const handleFinish = async (values: ForgotPasswordInput) => {
     const payload: ForgotPasswordInput = {
@@ -40,7 +45,8 @@ export function ForgotPasswordForm() {
       const result = await forgotPasswordAction(payload);
       if (result.success) {
         toast.success(result.data.message);
-        form.resetFields();
+        setLastPayload(payload);
+        setOtpEmail(payload.email);
       } else {
         if (result.fieldErrors) {
           form.setFields(
@@ -95,46 +101,72 @@ export function ForgotPasswordForm() {
           </p>
         </div>
 
-          <Form
-            form={form}
-            layout="vertical"
-            onFinish={handleFinish}
-            onFinishFailed={() =>
-              toast.error('Vui lòng kiểm tra lại thông tin khôi phục mật khẩu.')
-            }
-            requiredMark="optional"
-          >
-            <Form.Item
-              label="Tài khoản*"
-              name="username"
-              rules={[{ required: true, message: 'Vui lòng nhập tên tài khoản.' }]}
+          {otpEmail ? (
+            <OtpVerifyStep
+              email={otpEmail}
+              type="recovery"
+              title="Nhập mã OTP khôi phục mật khẩu"
+              description="Vui lòng kiểm tra hộp thư và nhập mã OTP 8 số đã gửi tới:"
+              onVerified={(redirectTo) => {
+                router.push(redirectTo);
+                router.refresh();
+              }}
+              onResend={
+                lastPayload
+                  ? async () => {
+                      const resendRes = await forgotPasswordAction(lastPayload);
+                      if (resendRes.success) {
+                        toast.success('Đã gửi lại mã OTP khôi phục mật khẩu.');
+                      } else {
+                        toast.error(resendRes.error);
+                      }
+                    }
+                  : undefined
+              }
+              onBack={() => setOtpEmail(null)}
+            />
+          ) : (
+            <Form
+              form={form}
+              layout="vertical"
+              onFinish={handleFinish}
+              onFinishFailed={() =>
+                toast.error('Vui lòng kiểm tra lại thông tin khôi phục mật khẩu.')
+              }
+              requiredMark="optional"
             >
-              <Input size="large" placeholder="Nhập tên tài khoản" />
-            </Form.Item>
+              <Form.Item
+                label="Tài khoản*"
+                name="username"
+                rules={[{ required: true, message: 'Vui lòng nhập tên tài khoản.' }]}
+              >
+                <Input size="large" placeholder="Nhập tên tài khoản" />
+              </Form.Item>
 
-            <Form.Item
-              label="Email*"
-              name="email"
-              rules={[
-                { required: true, message: 'Vui lòng nhập email.' },
-                { type: 'email', message: 'Email không đúng định dạng.' },
-                { max: 255, message: 'Email tối đa 255 ký tự.' },
-              ]}
-            >
-              <Input size="large" placeholder="name@example.com" />
-            </Form.Item>
+              <Form.Item
+                label="Email*"
+                name="email"
+                rules={[
+                  { required: true, message: 'Vui lòng nhập email.' },
+                  { type: 'email', message: 'Email không đúng định dạng.' },
+                  { max: 255, message: 'Email tối đa 255 ký tự.' },
+                ]}
+              >
+                <Input size="large" placeholder="name@example.com" />
+              </Form.Item>
 
-            <Button
-              type="primary"
-              htmlType="submit"
-              size="large"
-              block
-              loading={isSubmitting}
-              className="!mt-1 !h-11 !rounded-xl !bg-[#006591] !font-semibold hover:!bg-[#004c6e]"
-            >
-              {isSubmitting ? 'Đang gửi...' : 'Gửi lại mật khẩu'}
-            </Button>
-          </Form>
+              <Button
+                type="primary"
+                htmlType="submit"
+                size="large"
+                block
+                loading={isSubmitting}
+                className="!mt-1 !h-11 !rounded-xl !bg-[#006591] !font-semibold hover:!bg-[#004c6e]"
+              >
+                {isSubmitting ? 'Đang gửi...' : 'Gửi mã OTP khôi phục'}
+              </Button>
+            </Form>
+          )}
 
           <div className="mt-5 text-center">
             <Link

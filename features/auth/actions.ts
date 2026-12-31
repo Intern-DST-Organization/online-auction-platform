@@ -9,6 +9,7 @@ import type { ActionResult } from '@/types/common';
 import {
   sendPasswordChangedNoticeEmail,
   sendPasswordRecoveryEmail,
+  sendRegisterVerificationEmail,
 } from './email';
 import {
   adminLoginSchema,
@@ -223,7 +224,7 @@ export async function loginUserAction(
 
 export async function registerUserAction(
   payload: RegisterInput,
-): Promise<ActionResult<{ redirectTo: string }>> {
+): Promise<ActionResult<{ redirectTo: string; requiresOtp?: boolean; email?: string }>> {
   let validatedData: RegisterInput;
   try {
     validatedData = await registerSchema.validate(payload, {
@@ -249,36 +250,81 @@ export async function registerUserAction(
   }
 
   const supabase = await createClient();
-
-  const { data: authData, error: signUpError } = await supabase.auth.signUp({
-    email: validatedData.email,
-    password: validatedData.password,
-    options: {
-      data: {
-        full_name: validatedData.fullName,
-        username: validatedData.username,
-      },
-    },
-  });
-
-  if (signUpError || !authData.user) {
-    return {
-      success: false,
-      error:
-        signUpError?.message || 'Đăng ký tài khoản thất bại. Vui lòng thử lại.',
-    };
-  }
-
-  // Supabase trả về identities rỗng khi email đã tồn tại (kể cả tài khoản Google OAuth)
-  if (authData.user.identities && authData.user.identities.length === 0) {
-    return {
-      success: false,
-      error:
-        'Email này đã được sử dụng (hoặc đã liên kết với Google). Vui lòng đăng nhập bằng Google hoặc dùng Quên mật khẩu.',
-    };
-  }
-
   const admin = createAdminClient();
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000').replace(/\/$/, '');
+  const hasSmtp = Boolean(process.env.SMTP_USER?.trim() && process.env.SMTP_PASS?.trim());
+
+  let registeredUserId: string | null = null;
+
+  if (hasSmtp) {
+    const { data: linkData, error: linkError } = await admin.auth.admin.generateLink({
+      type: 'signup',
+      email: validatedData.email,
+      password: validatedData.password,
+      options: {
+        data: {
+          full_name: validatedData.fullName,
+          username: validatedData.username,
+        },
+        redirectTo: `${appUrl}/auth/callback?next=/login`,
+      },
+    });
+
+    if (linkError || !linkData?.user) {
+      const msg = linkError?.message ?? '';
+      return {
+        success: false,
+        error: /already|exists|registered/i.test(msg)
+          ? 'Email này đã được sử dụng (hoặc đã liên kết với Google). Vui lòng đăng nhập bằng Google hoặc dùng Quên mật khẩu.'
+          : msg || 'Đăng ký tài khoản thất bại. Vui lòng thử lại.',
+      };
+    }
+
+    registeredUserId = linkData.user.id;
+    const verifyUrl = linkData.properties?.hashed_token
+      ? `${appUrl}/auth/callback?next=/login&token_hash=${encodeURIComponent(linkData.properties.hashed_token)}&type=signup`
+      : linkData.properties?.action_link || `${appUrl}/login`;
+
+    await sendRegisterVerificationEmail({
+      email: validatedData.email,
+      fullName: validatedData.fullName,
+      verifyUrl,
+      otpCode: linkData.properties?.email_otp ?? null,
+    }).catch((mailErr) => {
+      console.error('[auth] sendRegisterVerificationEmail error:', mailErr);
+    });
+  } else {
+    const { data: authData, error: signUpError } = await supabase.auth.signUp({
+      email: validatedData.email,
+      password: validatedData.password,
+      options: {
+        data: {
+          full_name: validatedData.fullName,
+          username: validatedData.username,
+        },
+      },
+    });
+
+    if (signUpError || !authData.user) {
+      return {
+        success: false,
+        error:
+          signUpError?.message || 'Đăng ký tài khoản thất bại. Vui lòng thử lại.',
+      };
+    }
+
+    // Supabase trả về identities rỗng khi email đã tồn tại (kể cả tài khoản Google OAuth)
+    if (authData.user.identities && authData.user.identities.length === 0) {
+      return {
+        success: false,
+        error:
+          'Email này đã được sử dụng (hoặc đã liên kết với Google). Vui lòng đăng nhập bằng Google hoặc dùng Quên mật khẩu.',
+      };
+    }
+
+    registeredUserId = authData.user.id;
+  }
+
   const memberCode = `MB-${Math.floor(1000 + Math.random() * 9000)}`;
 
   // Cập nhật thông tin hồ sơ & cấp điểm cống hiến mặc định (10 điểm - WELCOME_BONUS)
@@ -297,11 +343,11 @@ export async function registerUserAction(
       contribution_points: DEFAULT_CONTRIBUTION_POINTS,
       updated_at: new Date().toISOString(),
     })
-    .eq('id', authData.user.id);
+    .eq('id', registeredUserId);
 
   // Ghi log cộng điểm khởi tạo cho thành viên mới
   await admin.from('contribution_point_logs').insert({
-    user_id: authData.user.id,
+    user_id: registeredUserId,
     rule_code: 'WELCOME_BONUS',
     points_delta: DEFAULT_CONTRIBUTION_POINTS,
     reason: 'Đăng ký thành viên mới',
@@ -310,7 +356,11 @@ export async function registerUserAction(
 
   return {
     success: true,
-    data: { redirectTo: '/login' },
+    data: {
+      redirectTo: '/login',
+      requiresOtp: hasSmtp,
+      email: validatedData.email,
+    },
   };
 }
 
@@ -384,6 +434,7 @@ export async function forgotPasswordAction(
       const mailResult = await sendPasswordRecoveryEmail({
         email: validatedData.email,
         resetUrl: recoveryUrl,
+        otpCode: linkData.properties?.email_otp ?? null,
       });
       if (mailResult.skipped) {
         await supabase.auth.resetPasswordForEmail(validatedData.email, { redirectTo });
@@ -461,5 +512,61 @@ export async function resetPasswordAction(
   return {
     success: true,
     data: { redirectTo: '/login' },
+  };
+}
+
+export async function verifyEmailOtpAction(payload: {
+  email: string;
+  token: string;
+  type: 'signup' | 'recovery';
+}): Promise<ActionResult<{ redirectTo: string }>> {
+  const email = payload.email?.trim() ?? '';
+  const token = payload.token?.trim() ?? '';
+
+  if (!email) {
+    return { success: false, error: 'Thiếu địa chỉ email xác thực.' };
+  }
+  if (!/^\d{6,8}$/.test(token)) {
+    return { success: false, error: 'Vui lòng nhập đầy đủ mã OTP (6–8 chữ số).' };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.verifyOtp({
+    email,
+    token,
+    type: payload.type,
+  });
+
+  if (error || !data.user) {
+    return {
+      success: false,
+      error: 'Mã OTP không chính xác hoặc đã hết hạn (5 phút). Vui lòng thử lại.',
+    };
+  }
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('is_locked, locked_until')
+    .eq('id', data.user.id)
+    .single<{ is_locked: boolean; locked_until: string | null }>();
+
+  const isTemporarilyLocked =
+    profile?.locked_until !== null &&
+    profile?.locked_until !== undefined &&
+    new Date(profile.locked_until) > new Date();
+
+  if (profile?.is_locked || isTemporarilyLocked) {
+    await supabase.auth.signOut();
+    return {
+      success: false,
+      error: 'Tài khoản của bạn đang bị khóa.',
+    };
+  }
+
+  return {
+    success: true,
+    data: {
+      redirectTo: payload.type === 'recovery' ? '/reset-password' : '/',
+    },
   };
 }

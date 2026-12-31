@@ -8,6 +8,7 @@ import { toast } from 'react-toastify';
 import { registerUserAction } from '../actions';
 import { registerSchema, type RegisterInput } from '../schemas';
 import { GoogleAuthButton } from './GoogleAuthButton';
+import { OtpVerifyStep } from './OtpVerifyStep';
 
 function generateCaptcha(length = 5): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -37,6 +38,8 @@ export function RegisterForm() {
   const [form] = Form.useForm<RegisterFormValues>();
   const [captchaCode, setCaptchaCode] = useState<string>(() => generateCaptcha());
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [otpEmail, setOtpEmail] = useState<string | null>(null);
+  const [lastPayload, setLastPayload] = useState<RegisterInput | null>(null);
 
   const handleRefreshCaptcha = () => {
     setCaptchaCode(generateCaptcha());
@@ -95,6 +98,14 @@ export function RegisterForm() {
     try {
       const result = await registerUserAction(payload);
       if (result.success) {
+        if (result.data.requiresOtp) {
+          setLastPayload(payload);
+          setOtpEmail(result.data.email ?? payload.email);
+          toast.success(
+            'Đăng ký thành công! Vui lòng nhập mã OTP vừa gửi tới email của bạn.',
+          );
+          return;
+        }
         toast.success('Đăng ký tài khoản thành công! Vui lòng đăng nhập.');
         router.push(result.data.redirectTo);
         router.refresh();
@@ -127,6 +138,20 @@ export function RegisterForm() {
       </Link>
 
       <div className="w-full max-w-2xl rounded-2xl border border-[#bec8d2]/70 bg-white p-6 shadow-sm sm:p-8">
+        {otpEmail ? (
+          <OtpVerifyStep
+            email={otpEmail}
+            type="signup"
+            title="Nhập mã OTP xác thực tài khoản"
+            description="Chúng tôi đã gửi mã OTP 8 số tới địa chỉ email:"
+            onVerified={(redirectTo) => {
+              router.push(redirectTo);
+              router.refresh();
+            }}
+            onBack={() => setOtpEmail(null)}
+          />
+        ) : (
+          <>
         {/* Segmented Tabs đồng bộ với /login */}
         <div className="mx-auto mb-6 grid max-w-xs grid-cols-2 rounded-xl bg-[#eeeeee] p-1">
           <Link
@@ -343,6 +368,8 @@ export function RegisterForm() {
           </div>
 
           <GoogleAuthButton label="Đăng ký nhanh bằng Google" />
+          </>
+        )}
       </div>
 
       <Link

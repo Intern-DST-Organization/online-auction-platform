@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { createAdminClient } from '@/lib/supabase/admin';
+import { sendOrderEmailByEvent } from './email';
 
 interface EndedProductRow {
   id: string;
@@ -114,7 +115,7 @@ export async function syncExpiredAuctionOrders(): Promise<void> {
       const serviceFee = Math.round(winningPrice * 0.1);
       const totalAmount = winningPrice + serviceFee;
 
-      const { error: insertError } = await admin
+      const { data: insertedOrder, error: insertError } = await admin
         .from('orders' as never)
         .upsert(
           {
@@ -128,13 +129,26 @@ export async function syncExpiredAuctionOrders(): Promise<void> {
             payment_deadline: paymentDeadlineIso,
           } as never,
           { onConflict: 'product_id', ignoreDuplicates: true },
-        );
+        )
+        .select('id')
+        .maybeSingle();
 
       if (insertError) {
         console.warn(
           `[orders/sync] insert order failed for product ${product.id}:`,
           insertError.message,
         );
+        continue;
+      }
+
+      const createdId = (insertedOrder as { id?: string } | null)?.id;
+      if (createdId) {
+        await sendOrderEmailByEvent(createdId, 'pending_payment').catch((mailErr) => {
+          console.warn(
+            `[orders/sync] sendOrderEmailByEvent failed for order ${createdId}:`,
+            mailErr,
+          );
+        });
       }
     }
   } catch (err) {
