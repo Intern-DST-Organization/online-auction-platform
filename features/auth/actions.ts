@@ -224,7 +224,7 @@ export async function loginUserAction(
 
 export async function registerUserAction(
   payload: RegisterInput,
-): Promise<ActionResult<{ redirectTo: string }>> {
+): Promise<ActionResult<{ redirectTo: string; requiresOtp?: boolean; email?: string }>> {
   let validatedData: RegisterInput;
   try {
     validatedData = await registerSchema.validate(payload, {
@@ -356,7 +356,11 @@ export async function registerUserAction(
 
   return {
     success: true,
-    data: { redirectTo: '/login' },
+    data: {
+      redirectTo: '/login',
+      requiresOtp: hasSmtp,
+      email: validatedData.email,
+    },
   };
 }
 
@@ -508,5 +512,61 @@ export async function resetPasswordAction(
   return {
     success: true,
     data: { redirectTo: '/login' },
+  };
+}
+
+export async function verifyEmailOtpAction(payload: {
+  email: string;
+  token: string;
+  type: 'signup' | 'recovery';
+}): Promise<ActionResult<{ redirectTo: string }>> {
+  const email = payload.email?.trim() ?? '';
+  const token = payload.token?.trim() ?? '';
+
+  if (!email) {
+    return { success: false, error: 'Thiếu địa chỉ email xác thực.' };
+  }
+  if (!/^\d{6,8}$/.test(token)) {
+    return { success: false, error: 'Vui lòng nhập đầy đủ mã OTP (6–8 chữ số).' };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.verifyOtp({
+    email,
+    token,
+    type: payload.type,
+  });
+
+  if (error || !data.user) {
+    return {
+      success: false,
+      error: 'Mã OTP không chính xác hoặc đã hết hạn (5 phút). Vui lòng thử lại.',
+    };
+  }
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('is_locked, locked_until')
+    .eq('id', data.user.id)
+    .single<{ is_locked: boolean; locked_until: string | null }>();
+
+  const isTemporarilyLocked =
+    profile?.locked_until !== null &&
+    profile?.locked_until !== undefined &&
+    new Date(profile.locked_until) > new Date();
+
+  if (profile?.is_locked || isTemporarilyLocked) {
+    await supabase.auth.signOut();
+    return {
+      success: false,
+      error: 'Tài khoản của bạn đang bị khóa.',
+    };
+  }
+
+  return {
+    success: true,
+    data: {
+      redirectTo: payload.type === 'recovery' ? '/reset-password' : '/',
+    },
   };
 }
