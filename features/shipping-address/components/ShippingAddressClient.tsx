@@ -107,9 +107,13 @@ export function ShippingAddressClient({
         return;
       }
 
-      toast.success('Đã lưu thông tin giao hàng và ngân hàng thanh toán.');
-      // Chuyển sang bước 3: Tình trạng đơn hàng
-      router.push('/bid-history');
+      toast.success(res.message);
+      // Chuyển sang bước 3: Tình trạng đơn hàng / Hóa đơn điện tử
+      if (orderIds.length === 1) {
+        router.push(`/orders/${orderIds[0]}`);
+      } else {
+        router.push('/bid-history');
+      }
     });
   };
 
