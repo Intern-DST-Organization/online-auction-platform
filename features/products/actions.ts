@@ -13,6 +13,7 @@ import {
   reviewProductSchema,
   updateProductSchema,
 } from './validation';
+import { sendProductReviewEmail } from './email';
 
 const PRODUCT_BUCKET = 'product-images';
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -298,6 +299,14 @@ export async function reviewProductAction(input: {
       error: `Không thể kiểm duyệt sản phẩm: ${error.message}`,
     };
   }
+
+  await sendProductReviewEmail({
+    productId: validData.id,
+    decision: validData.decision,
+    rejectReason: validData.decision === 'rejected' ? validData.rejectReason : null,
+  }).catch((mailErr) => {
+    console.error('[products] sendProductReviewEmail error:', mailErr);
+  });
 
   revalidatePath(`${ADMIN_BASE_PATH}/products`);
   return {
